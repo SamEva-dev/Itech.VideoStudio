@@ -13,7 +13,8 @@
     "agent:inventory": "node --experimental-strip-types src/ollama/agent-inventory.ts",
     "ai:models": "node --experimental-strip-types src/cli.ts ai:models",
     "ai:generate": "node --experimental-strip-types src/cli.ts ai:generate",
-    "agent:run": "node --experimental-strip-types src/agent/worker.ts"
+    "agent:run": "node --experimental-strip-types src/agent/worker.ts",
+    "capture:tour": "node scripts/public-tour.mjs"
   },
   "dependencies": {
     "kokoro-js": "1.2.1",

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, writeFile, readdir, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {runPublicTour,validatePublicTour} from '../src/core/public-tour.mjs';
+const profile={version:1,environment:'isolated-test',origins:['https://demo.test'],publicationApproved:false,steps:[{id:'home',url:'https://demo.test/',seconds:1,fps:1},{id:'help',url:'https://demo.test/help',seconds:1,fps:1}]};
+const fixture=()=>{let url='',closed=false;const services={navigation:async()=>({open:async()=> 'tab',navigate:async(_t,u)=>{url=u;},page:()=>({url:()=>url}),close:async()=>{closed=true;}}),capture:async o=>{assert.equal(await o.approve(),true);assert.equal(await o.review([]),true);const dir=await mkdtemp(join(o.outputRoot,'seg-'));return {dir,timestampsMs:[0]};},encode:async o=>{assert.equal(await o.approve(),true);const file=join(o.segment.dir,'clip.mp4');await writeFile(file,'test-only');return {file,frames:30,durationSeconds:1};}};return {services,closed:()=>closed};};
+async function root(fn){const r=await mkdtemp(join(tmpdir(),'ivs-tour-'));try{await fn(r);}finally{await rm(r,{recursive:true,force:true});}}
+test('tour profile rejects unsafe origins, query and duplicate steps',()=>{for(const url of ['https://other.test/','https://demo.test/?token=secret'])assert.throws(()=>validatePublicTour({...profile,steps:[{...profile.steps[0],url}]}));assert.throws(()=>validatePublicTour({...profile,steps:[profile.steps[0],profile.steps[0]]}));});
+test('tour orders reviewed segments and hashes local outputs',()=>root(async outputRoot=>{const f=fixture();const r=await runPublicTour({profile,browser:null,approve:()=>true,review:()=>true,outputRoot,services:f.services});assert.deepEqual(r.steps.map(s=>s.stepId),['home','help']);assert.match(r.steps[0].sha256,/^[a-f0-9]{64}$/);assert.equal(r.publicationApproved,false);assert.ok(f.closed());}));
+test('tour removes incomplete output on denied second navigation',()=>root(async outputRoot=>{const f=fixture();await assert.rejects(runPublicTour({profile,browser:null,approve:(kind,s)=>!(kind==='navigate'&&s.id==='help'),review:()=>true,outputRoot,services:f.services}),/TOUR_NOT_APPROVED/);assert.deepEqual(await readdir(outputRoot),[]);assert.ok(f.closed());}));
+test('tour refuses unapproved environment before opening browser',()=>root(async outputRoot=>{await assert.rejects(runPublicTour({profile,browser:null,approve:()=>false,review:()=>true,outputRoot}),/TOUR_NOT_APPROVED/);assert.deepEqual(await readdir(outputRoot),[]);}));
