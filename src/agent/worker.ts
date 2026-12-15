@@ -7,6 +7,7 @@ import {heartbeatTarget,collectInventory} from '../ollama/agent-inventory.ts';
 import {discoverNvidia,type Gpu} from './gpu.ts';
 import {pollJob} from './jobs.ts';
 import {pollProduction} from './production.ts';
+import {reviewedCapture} from './reviewed-capture.mjs';
 import {OllamaClient} from '../ollama/client.ts';
 const require=createRequire(import.meta.url);
 export function configuration(env:NodeJS.ProcessEnv){
@@ -48,7 +49,7 @@ export async function runAgent(env:NodeJS.ProcessEnv,signal:AbortSignal, deps:{s
    try{const jobStatus=await pollJob(target,key,signal,async()=>{const result=await collect(ollama);return {ffmpeg:result.tools.includes('ffmpeg'),ffprobe:result.tools.includes('ffprobe'),playwrightPackage:result.tools.includes('playwright:package'),kokoroPackage:result.tools.includes('kokoro-js:package'),ollamaModelCount:result.ollamaModels?.length??null};},send,log);if([401,403].includes(jobStatus))return 1;}catch{if(!signal.aborted)log('Diagnostic indisponible');}
   }
   if(status===204&&deps.enableJobs&&env.IVS_PRODUCTION_ENABLED==='1'&&!signal.aborted){
-   try{const result=await pollProduction(target,key,signal,async()=>{const caps=await collect(ollama);return ['ollama','ffmpeg','ffprobe','playwright:package','kokoro-js:package'].every(t=>caps.tools.includes(t))&&(caps.ollamaModels?.length??0)>0;},send);if([401,403].includes(result))return 1;}catch{if(!signal.aborted)log('Production indisponible');}
+   try{const result=await pollProduction(target,key,signal,async()=>{const caps=await collect(ollama);return ['ollama','ffmpeg','ffprobe','playwright:package','kokoro-js:package'].every(t=>caps.tools.includes(t))&&(caps.ollamaModels?.length??0)>0;},send,30000,env.IVS_REVIEWED_CAPTURE_ENABLED==='1'&&process.stdin.isTTY&&process.stdout.isTTY?reviewedCapture:undefined);if([401,403].includes(result))return 1;}catch{if(!signal.aborted)log('Production indisponible');}
   }
   try{await sleep(next.delayMs,signal);}catch(e){if(!signal.aborted)throw e;}
  }
