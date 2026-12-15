@@ -15,7 +15,9 @@
     "ai:generate": "node --experimental-strip-types src/cli.ts ai:generate",
     "agent:run": "node --experimental-strip-types src/agent/worker.ts",
     "capture:tour": "node scripts/public-tour.mjs",
-    "capture:verify": "node scripts/verify-tour.mjs"
+    "capture:verify": "node scripts/verify-tour.mjs",
+    "narration:capture": "node --experimental-strip-types scripts/capture-narration.mjs",
+    "narration:voice": "node --experimental-strip-types scripts/capture-voice.mjs"
   },
   "dependencies": {
     "kokoro-js": "1.2.1",

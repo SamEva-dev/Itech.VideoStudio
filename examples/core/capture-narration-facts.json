@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "source": {
+    "workspaceId": "12345678-1234-1234-1234-123456789abc",
+    "projectId": "12345678-1234-1234-1234-123456789abd",
+    "scenarioId": "12345678-1234-1234-1234-123456789abe",
+    "revision": 1
+  },
+  "scenes": [
+    {
+      "stepId": "12345678-1234-1234-1234-123456789abf",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fr": "La page d'accueil présente le menu principal.",
+      "en": "The home page displays the main menu."
+    }
+  ]
+}

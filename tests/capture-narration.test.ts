@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {generateCaptureNarration,prepareCaptureFacts} from '../src/core/capture-narration.mjs';
+const id='12345678-1234-1234-1234-123456789abc',id2='12345678-1234-1234-1234-123456789abd',sha='a'.repeat(64);
+const source={workspaceId:id,projectId:id,scenarioId:id,revision:2};
+const verified={status:'verified-for-manual-import',publicationApproved:false,source,steps:[{stepId:id,clip:'one/segment.mp4',sha256:sha,durationSeconds:3},{stepId:id2,clip:'two/segment.mp4',sha256:sha,durationSeconds:3}]};
+const facts={version:1,source,scenes:[{stepId:id2,sha256:sha,fr:'Page aide.',en:'Help page.'},{stepId:id,sha256:sha,fr:'Accueil.',en:'Home.'}]};
+const opts={reportPath:'unused',facts,model:'qwen3:8b',verify:async()=>verified,approve:()=>true,client:{models:async()=>['qwen3:8b'],chat:async(_m,_s,p)=>{assert.deepEqual(Object.keys(p),['facts']);return {fr:p.facts.fr,en:p.facts.en};}}};
+test('capture narration follows verified order and retains revision',async()=>{const r=await generateCaptureNarration(opts);assert.equal(r.scenes[0].id,id);assert.equal(r.source.revision,2);assert.equal(r.narrationReviewed,false);assert.equal(r.publicationApproved,false);assert.equal(r.captureSegments.length,2);});
+test('reject mismatched revision or hash',()=>{assert.throws(()=>prepareCaptureFacts(verified,{...facts,source:{...source,revision:3}}));assert.throws(()=>prepareCaptureFacts(verified,{...facts,scenes:[{...facts.scenes[0],sha256:'b'.repeat(64)},facts.scenes[1]]}));});
+test('reject missing and duplicate facts',()=>{assert.throws(()=>prepareCaptureFacts(verified,{...facts,scenes:[facts.scenes[0]]}));assert.throws(()=>prepareCaptureFacts(verified,{...facts,scenes:[facts.scenes[0],facts.scenes[0]]}));});
+test('approval precedes model discovery',async()=>{await assert.rejects(generateCaptureNarration({...opts,approve:()=>false,client:{models:async()=>assert.fail('called')}}),/FACT_REVIEW_REQUIRED/);});
+test('no fallback if model unavailable',async()=>{await assert.rejects(generateCaptureNarration({...opts,client:{models:async()=>[],chat:async()=>assert.fail('called')}}),/NOT_INSTALLED/);});
+test('reject malformed bilingual response',async()=>{await assert.rejects(generateCaptureNarration({...opts,client:{...opts.client,chat:async()=>({fr:'Bonjour'})}}));});

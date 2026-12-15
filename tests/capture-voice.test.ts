@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,basename} from 'node:path';
+import {createHash} from 'node:crypto';
+import {bindCaptureDraft,buildTiming,voiceCapture} from '../src/core/capture-voice.mjs';
+const id='12345678-1234-1234-1234-123456789abc',source={workspaceId:id,projectId:id,scenarioId:id,revision:1};
+const bytes='clip-fixture',sha256=createHash('sha256').update(bytes).digest('hex');
+const steps=[{stepId:id,clip:'one/segment.mp4',sha256,durationSeconds:3}];
+const verified={status:'verified-for-manual-import',publicationApproved:false,source,steps};
+const draft={version:1,id,status:'narration-draft',privacyReviewed:true,publicationApproved:false,narrationReviewed:false,source,captureSegments:[{stepId:id,sha256,durationSeconds:3}],scenes:[{id,kind:'clip',video:steps[0].clip,facts:{fr:'Accueil.',en:'Home.'},narration:{fr:'Bienvenue.',en:'Welcome.'}}]};
+const profile={fr:{voice:'ff_siwis',speed:1},en:{voice:'af_heart',speed:1}};
+test('reject stale revision and altered segment reference',()=>{assert.throws(()=>bindCaptureDraft({...draft,source:{...source,revision:2}},verified));assert.throws(()=>bindCaptureDraft({...draft,captureSegments:[{...draft.captureSegments[0],sha256:'b'.repeat(64)}]},verified));});
+test('timing extends video for longer narration without truncation',()=>{const r=buildTiming(draft,steps,[{fr:4,en:1}]);assert.equal(r.fr.frames,132);assert.equal(r.en.frames,90);assert.equal(r.fr.cues[0].end,4000);assert.equal(r.en.cues[0].end,1000);});
+test('approval precedes synthesis',async()=>{await assert.rejects(voiceCapture({reportPath:'unused',draft,profile,verify:async()=>verified,approve:()=>false,backend:()=>assert.fail()}),/REVIEW_REQUIRED/);});
+async function fixture(fn){const root=await mkdtemp(join(tmpdir(),'capture-voice-'));try{await mkdir(join(root,'one'));await writeFile(join(root,steps[0].clip),bytes);const opts={reportPath:join(root,'report.json'),draft,profile,verify:async()=>verified,approve:()=>true,outputRoot:join(root,'out'),backend:async jobs=>{for(const j of jobs)await writeFile(j.output,'audio-fixture');},probe:()=>({codec:'pcm_s16le',channels:1,sampleRate:24000,durationSeconds:1})};await fn(root,opts);}finally{await rm(root,{recursive:true,force:true});}}
+test('creates bilingual package with manifest, timing and SRT',()=>fixture(async(root,opts)=>{const r=await voiceCapture(opts);assert.match(await readFile(join(r.dir,'fr.srt'),'utf8'),/Bienvenue/);assert.match(await readFile(join(r.dir,'en.srt'),'utf8'),/Welcome/);const timing=JSON.parse(await readFile(join(r.dir,'timing.json'),'utf8'));assert.equal(timing.publicationApproved,false);assert.equal(timing.languages.fr.frames,90);assert.deepEqual(await readdir(opts.outputRoot),[basename(r.dir)]);}));
+test('changed clip rejected and staging removed',()=>fixture(async(root,opts)=>{await writeFile(join(root,steps[0].clip),'changed');await assert.rejects(voiceCapture(opts),/MISMATCH/);assert.deepEqual(await readdir(opts.outputRoot),[]);}));
+test('failed voice generation removes staging',()=>fixture(async(root,opts)=>{await assert.rejects(voiceCapture({...opts,backend:()=>{throw Error('failed');}}));assert.deepEqual(await readdir(opts.outputRoot),[]);}));
