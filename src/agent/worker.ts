@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {heartbeatTarget,collectInventory} from '../ollama/agent-inventory.ts';
 import {discoverNvidia,type Gpu} from './gpu.ts';
+import {pollJob} from './jobs.ts';
 import {OllamaClient} from '../ollama/client.ts';
 const require=createRequire(import.meta.url);
 export function configuration(env:NodeJS.ProcessEnv){
@@ -30,7 +31,7 @@ export function decision(status:number,failures:number):{stop:boolean;delayMs:nu
  if(status===429)return {stop:false,delayMs:30000,failures};
  return {stop:false,delayMs:Math.min(300000,30000*2**Math.min(failures,4)),failures:Math.min(failures+1,4)};
 }
-export async function runAgent(env:NodeJS.ProcessEnv,signal:AbortSignal, deps:{send?:typeof fetch;collect?:typeof capabilities;sleep?:(ms:number,signal:AbortSignal)=>Promise<unknown>;log?:(message:string)=>void}={}){
+export async function runAgent(env:NodeJS.ProcessEnv,signal:AbortSignal, deps:{send?:typeof fetch;collect?:typeof capabilities;sleep?:(ms:number,signal:AbortSignal)=>Promise<unknown>;log?:(message:string)=>void;enableJobs?:boolean}={}){
  const {target,key,ollama}=configuration(env);const send=deps.send??fetch;const collect=deps.collect??capabilities;
  const sleep=deps.sleep??((ms,s)=>delay(ms,undefined,{signal:s}));const log=deps.log??console.log;let failures=0;
  while(!signal.aborted){
@@ -42,12 +43,15 @@ export async function runAgent(env:NodeJS.ProcessEnv,signal:AbortSignal, deps:{s
   const next=decision(status,failures);failures=next.failures;
   log(status===204?'Heartbeat accepté':status===0?'Heartbeat indisponible':`Heartbeat HTTP ${status}`);
   if(next.stop)return 1;
+  if(status===204&&deps.enableJobs&&!signal.aborted){
+   try{const jobStatus=await pollJob(target,key,signal,async()=>{const result=await collect(ollama);return {ffmpeg:result.tools.includes('ffmpeg'),ffprobe:result.tools.includes('ffprobe'),playwrightPackage:result.tools.includes('playwright:package'),kokoroPackage:result.tools.includes('kokoro-js:package'),ollamaModelCount:result.ollamaModels?.length??null};},send,log);if([401,403].includes(jobStatus))return 1;}catch{if(!signal.aborted)log('Diagnostic indisponible');}
+  }
   try{await sleep(next.delayMs,signal);}catch(e){if(!signal.aborted)throw e;}
  }
  return 0;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const controller=new AbortController();const stop=()=>controller.abort();process.once('SIGINT',stop);process.once('SIGTERM',stop);
- try{process.exitCode=await runAgent(process.env,controller.signal);}catch{console.error('Agent arrêté : configuration ou exécution invalide.');process.exitCode=1;}
+ try{process.exitCode=await runAgent(process.env,controller.signal,{enableJobs:true});}catch{console.error('Agent arrêté : configuration ou exécution invalide.');process.exitCode=1;}
  finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }
