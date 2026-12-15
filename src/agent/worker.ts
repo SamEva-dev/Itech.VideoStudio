@@ -4,6 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {heartbeatTarget,collectInventory} from '../ollama/agent-inventory.ts';
+import {discoverNvidia,type Gpu} from './gpu.ts';
 import {OllamaClient} from '../ollama/client.ts';
 const require=createRequire(import.meta.url);
 export function configuration(env:NodeJS.ProcessEnv){
@@ -14,14 +15,14 @@ export function configuration(env:NodeJS.ProcessEnv){
  return {target,key,ollama};
 }
 function probe(command:string,args:string[]):Promise<boolean>{return new Promise(resolve=>execFile(command,args,{timeout:5000,windowsHide:true,maxBuffer:65536},error=>resolve(!error)));}
-export async function capabilities(client:Pick<OllamaClient,'models'>){
- const [models,ffmpeg,ffprobe]=await Promise.all([collectInventory(client),probe('ffmpeg',['-version']),probe('ffprobe',['-version'])]);
+export async function capabilities(client:Pick<OllamaClient,'models'>):Promise<{version:string;tools:string[];ollamaModels:string[]|null;hardware:{platform:string;architecture:string;logicalCpus:number;memoryMiB:number;gpus?:Gpu[]|null}}>{
+ const [models,ffmpeg,ffprobe,gpus]=await Promise.all([collectInventory(client),probe('ffmpeg',['-version']),probe('ffprobe',['-version']),discoverNvidia()]);
  const tools:string[]=[];
  if(models!==null)tools.push('ollama');
  if(ffmpeg)tools.push('ffmpeg');if(ffprobe)tools.push('ffprobe');
  // Package presence is not a successful browser launch or voice inference.
  for(const name of ['playwright','kokoro-js']){try{require.resolve(name);tools.push(`${name}:package`);}catch{}}
- return {version:'0.2.0',tools,ollamaModels:models,hardware:{platform:platform(),architecture:arch(),logicalCpus:cpus().length,memoryMiB:Math.floor(totalmem()/1048576)}};
+ return {version:'0.2.0',tools,ollamaModels:models,hardware:{platform:platform(),architecture:arch(),logicalCpus:cpus().length,memoryMiB:Math.floor(totalmem()/1048576),gpus}};
 }
 export function decision(status:number,failures:number):{stop:boolean;delayMs:number;failures:number}{
  if(status===204)return {stop:false,delayMs:30000,failures:0};
