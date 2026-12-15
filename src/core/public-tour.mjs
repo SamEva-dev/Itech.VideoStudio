@@ -19,7 +19,7 @@ export function validatePublicTour(p){
  return structuredClone(p);
 }
 const digest=async file=>{const h=createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex');};
-export async function runPublicTour({profile,browser,approve,review,signal,outputRoot='output/core/public-tours',services={}}){
+export async function runPublicTour({profile,browser,approve,review,signal,source,outputRoot='output/core/public-tours',services={}}){
  const p=validatePublicTour(profile);require(typeof approve==='function'&&typeof review==='function','TOUR_REVIEW_REQUIRED');
  const check=()=>require(!signal?.aborted,'TOUR_CANCELLED');
  const ask=async (kind,step)=>{check();require(await approve(kind,step)===true,'TOUR_NOT_APPROVED');check();};
@@ -36,7 +36,7 @@ export async function runPublicTour({profile,browser,approve,review,signal,outpu
  check();const clip=await (services.encode??encodeSegment)({segment,approve:()=>approve('encode',step)});check();
  entries.push({stepId:step.id,clip:join(basename(segment.dir),basename(clip.file)).replaceAll('\\','/'),sha256:await digest(clip.file),frames:clip.frames,durationSeconds:clip.durationSeconds,timestampsMs:segment.timestampsMs});
  }
- const report={version:1,status:'public-tour-captured',publicationApproved:false,humanFinalReviewRequired:true,steps:entries};
+ const report={version:1,...(source?{source}:{}),status:'public-tour-captured',publicationApproved:false,humanFinalReviewRequired:true,steps:entries};
  await writeFile(join(dir,'report.json'),JSON.stringify(report,null,2),{flag:'wx',mode:0o600});check();return {dir,...report};
  }catch(e){if(dir)await rm(dir,{recursive:true,force:true});throw e;}finally{await session?.close();}
 }
