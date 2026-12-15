@@ -10,9 +10,12 @@ export function scenarioTour(bundle){
  const sorted=[...steps].sort((a,b)=>a?.position-b?.position);
  const mapped=sorted.map((step,i)=>{
   check(step&&step.position===i&&typeof step.id==='string'&&guid.test(step.id)&&!ids.has(step.id),'TOUR_SCENARIO_INVALID');ids.add(step.id);
-  check(step.action==='Navigate'&&step.tab===0&&step.modifies===false&&step.requiresApproval===true&&step.failure==='stop'&&!step.precondition&&!step.expected,'TOUR_SCENARIO_UNSUPPORTED');
+  check(['Navigate','Click','Wait for a visible element'].includes(step.action)&&step.tab===0&&step.modifies===false&&step.requiresApproval===true&&step.failure==='stop'&&!step.precondition,'TOUR_SCENARIO_UNSUPPORTED');
   check(typeof step.target==='string'&&step.target.length<=500,'TOUR_SCENARIO_INVALID');
-  return {id:step.id,url:step.target,seconds:3,fps:2};
+  if(step.action==='Navigate'){check(!step.expected,'TOUR_SCENARIO_UNSUPPORTED');return {id:step.id,url:step.target,seconds:3,fps:2};}
+  check(/^testid:[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(step.target),'TOUR_SCENARIO_UNSUPPORTED');
+  check(!step.expected||(step.action==='Click'&&typeof step.expected==='string'&&step.expected.startsWith('url:')),'TOUR_SCENARIO_UNSUPPORTED');
+  return {id:step.id,action:step.action==='Click'?'click':'wait-visible',target:step.target,timeoutSeconds:15,seconds:3,fps:2,...(step.expected?{expectedUrl:step.expected.slice(4)}:{})};
  });
  const profile=validatePublicTour({version:1,environment:'isolated-test',origins:[s.appOrigin],allowLoopbackHttp:true,publicationApproved:false,steps:mapped});
  return {profile,source:{workspaceId:s.workspaceId,projectId:s.projectId,scenarioId:s.id,revision:s.revision}};
