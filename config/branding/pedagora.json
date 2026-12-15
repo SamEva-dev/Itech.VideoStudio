@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "pedagora",
+  "name": "PedagoraPilot",
+  "publicationApproved": false,
+  "palette": {
+    "background": "#122743",
+    "foreground": "#FFFFFF",
+    "accent": "#F8A11A"
+  },
+  "logo": null,
+  "watermark": {
+    "enabled": false,
+    "position": "top-right",
+    "opacity": 0.75
+  },
+  "copy": {
+    "fr": {
+      "tagline": "Gestion de la formation",
+      "outro": "Merci de votre attention",
+      "chapterLabel": "Étape"
+    },
+    "en": {
+      "tagline": "Training management",
+      "outro": "Thank you for watching",
+      "chapterLabel": "Step"
+    }
+  },
+  "animation": {
+    "fadeSeconds": 0.4,
+    "maxZoom": 1.025
+  }
+}

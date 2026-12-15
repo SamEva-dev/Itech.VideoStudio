@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {draftNarration,synthesizeNarration} from '../src/core/scene-narration.mjs';
+const input={version:1,id:'demo',publicationApproved:false,privacyReviewed:true,scenes:[{id:'sso',kind:'card',video:null,title:{fr:'Connexion',en:'Login'},facts:{fr:'Page de connexion.',en:'Login page.'}}]};
+const client={chat:async()=>({fr:'Ouvrez la page.',en:'Open the page.'})};
+const approve=()=>true;
+const profile={fr:{voice:'ff_siwis',speed:1},en:{voice:'af_heart',speed:1}};
+test('draft requires review',async()=>assert.rejects(draftNarration({input,client}),/FACT_REVIEW_REQUIRED/));
+test('draft selects facts only',async()=>{const d=await draftNarration({input,approve,client:{chat:async(_m,_s,p)=>{assert.deepEqual(p,{facts:input.scenes[0].facts});return client.chat();}}});assert.equal(d.narrationReviewed,false);assert.equal(d.scenes[0].id,'sso');});
+test('duplicate scene rejected',async()=>assert.rejects(draftNarration({input:{...input,scenes:[...input.scenes,...input.scenes]},approve,client})));
+test('invalid model output rejected',async()=>assert.rejects(draftNarration({input,approve,client:{chat:async()=>({fr:'x'})}})));
+test('voice requires separate approval',async()=>assert.rejects(synthesizeNarration({draft:await draftNarration({input,approve,client}),profile}),/NARRATION_REVIEW_REQUIRED/));
+test('voice produces compatible manifest',async()=>{const root=await mkdtemp(join(tmpdir(),'nar-'));try{const r=await synthesizeNarration({draft:await draftNarration({input,approve,client}),profile,approve,outputRoot:root,backend:async jobs=>{for(const j of jobs)await writeFile(j.output,'fixture');},probe:()=>({codec:'pcm_s16le',channels:1,sampleRate:24000,durationSeconds:1})});const m=JSON.parse(await readFile(join(r.dir,'manifest.json'),'utf8'));assert.equal(r.audioFiles,2);assert.equal(m.scenes[0].audio.fr,'fr/sso.wav');assert.equal(m.publicationApproved,false);}finally{await rm(root,{recursive:true,force:true});}});

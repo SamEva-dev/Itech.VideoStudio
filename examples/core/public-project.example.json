@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "application": {
+    "id": "client-demo",
+    "name": "Application fictive"
+  },
+  "environment": {
+    "id": "demo",
+    "kind": "isolated-test",
+    "baseUrl": "https://app.example.test/",
+    "origins": [
+      "https://app.example.test"
+    ]
+  },
+  "authentication": {
+    "mode": "none"
+  },
+  "capture": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "extraMasks": [
+      "input[autocomplete='name']"
+    ]
+  },
+  "narration": {
+    "model": "qwen3:8b",
+    "languages": [
+      "fr",
+      "en"
+    ],
+    "voices": {
+      "fr": {
+        "voice": "ff_siwis",
+        "speed": 1
+      },
+      "en": {
+        "voice": "af_heart",
+        "speed": 1
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "id": "public-demo",
+      "name": "Présentation publique",
+      "kind": "public-tour",
+      "steps": [
+        {
+          "id": "open-home",
+          "kind": "navigate",
+          "tab": "app",
+          "target": "https://app.example.test/",
+          "effect": "read",
+          "expected": "Page publique visible"
+        }
+      ]
+    }
+  ],
+  "publicationApproved": false
+}

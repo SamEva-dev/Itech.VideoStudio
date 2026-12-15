@@ -1,0 +1,1 @@
+{"id":"pedagora","name":"PedagoraPilot","environment":"staging","baseUrl":"https://pedagora.staging.locaguest.com","languages":["fr","en"],"video":{"width":1920,"height":1080,"fps":30},"ollama":{"baseUrl":"http://127.0.0.1:11434","model":"qwen3:8b"}}

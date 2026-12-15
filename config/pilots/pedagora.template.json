@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "scenarioId": "vid-auth-001",
+  "publicationApproved": false,
+  "authProfile": {
+    "environment": "isolated-test",
+    "mode": "sso",
+    "emailVerification": "disabled",
+    "origins": ["https://pedagora.staging.locaguest.com", "https://auth.staging.locaguest.com", "https://pedagora.api.staging.locaguest.com"],
+    "urls": {"register": null, "login": "https://pedagora.staging.locaguest.com/connexion", "protected": "https://pedagora.staging.locaguest.com/accueil"},
+    "markers": {"registrationSuccess": null, "loginForm": "input[formcontrolname=\"email\"]:visible", "protectedMarker": "a[href=\"/promotions\"]:visible", "ssoButton": "button:has-text(\"SSO\"):visible"}
+  },
+  "voiceProfile": {"fr": {"voice": "ff_siwis", "speed": 1}, "en": {"voice": "af_heart", "speed": 1}},
+  "extraMasks": ["input[formcontrolname=\"email\"]", "input[formcontrolname=\"password\"]", "input[autocomplete=\"name\"]", "input[autocomplete=\"given-name\"]", "input[autocomplete=\"family-name\"]"]
+}

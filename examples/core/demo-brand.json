@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "demo-studio",
+  "name": "Demo Studio",
+  "publicationApproved": false,
+  "palette": {
+    "background": "#122743",
+    "foreground": "#FFFFFF",
+    "accent": "#F8A11A"
+  },
+  "logo": "assets/demo-logo.png",
+  "watermark": {
+    "enabled": true,
+    "position": "top-right",
+    "opacity": 0.75
+  },
+  "copy": {
+    "fr": {
+      "tagline": "Guide de démonstration",
+      "outro": "Merci de votre attention",
+      "chapterLabel": "Étape"
+    },
+    "en": {
+      "tagline": "Demo guide",
+      "outro": "Thank you for watching",
+      "chapterLabel": "Step"
+    }
+  },
+  "animation": {
+    "fadeSeconds": 0.4,
+    "maxZoom": 1.025
+  }
+}

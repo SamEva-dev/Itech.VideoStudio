@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {stages,planProduction,runProduction} from '../src/core/orchestrator.mjs';
+import {renderHistoricalDemo} from '../src/core/legacy-render.mjs';
+const req={scenarioId:'vid-auth-001',environment:'isolated-test',mode:'execute',publicationApproved:false};
+const good={ok:true,isolationVerified:true,privacyProtected:true,authVerified:true,languages:{fr:{verified:true},en:{verified:true}}};
+async function fixture(fn){const root=await mkdtemp(join(tmpdir(),'core005-'));const calls=[];const adapters=Object.fromEntries(stages.map(s=>[s,async()=>{calls.push(s);return good;}]));try{await fn({root,calls,adapters,approve:async()=>true});}finally{await rm(root,{recursive:true,force:true});}}
+test('plan does not invoke adapters',async()=>{const r=await runProduction({...req,mode:'plan'});assert.equal(r.status,'production-plan-only');assert.equal(r.executionApproved,false);});
+test('reject production and unsafe scenario identifiers',()=>{assert.throws(()=>planProduction({...req,environment:'production'}));assert.throws(()=>planProduction({...req,scenarioId:'../bulk'}));assert.throws(()=>planProduction({...req,publicationApproved:true}));});
+test('all adapters required before execution',async()=>{await assert.rejects(runProduction(req),/PRODUCTION_ADAPTERS_REQUIRED/);});
+test('ordered execution and no publication',()=>fixture(async o=>{const r=await runProduction(req,o);assert.deepEqual(o.calls,stages);assert.equal(r.status,'production-complete-review-required');assert.equal(r.publicationApproved,false);assert.equal(JSON.parse(await readFile(join(r.dir,'report.json'),'utf8')).status,r.status);}));
+test('denied approval stops before capture',()=>fixture(async o=>{const r=await runProduction(req,{...o,approve:async()=>false});assert.deepEqual(o.calls,['validate']);assert.equal(r.status,'production-blocked');}));
+test('isolation evidence required',()=>fixture(async o=>{o.adapters.authorize=async()=>({ok:true});const r=await runProduction(req,o);assert.equal(r.events.at(-1).stage,'authorize');assert.ok(!o.calls.includes('capture'));}));
+test('privacy and authentication evidence required',()=>fixture(async o=>{o.adapters.capture=async()=>({ok:true,privacyProtected:true});const r=await runProduction(req,o);assert.equal(r.events.at(-1).stage,'capture');assert.ok(!o.calls.includes('narration'));}));
+test('both languages required',()=>fixture(async o=>{o.adapters['media-validation']=async()=>({ok:true,languages:{fr:{verified:true}}});const r=await runProduction(req,o);assert.equal(r.events.at(-1).stage,'media-validation');assert.ok(!o.calls.includes('review'));}));
+test('exceptions are not copied to report',()=>fixture(async o=>{o.adapters.voice=async()=>{throw Error('private-test-secret');};const r=await runProduction(req,o);assert.equal(r.status,'production-blocked');assert.ok(!(await readFile(join(r.dir,'report.json'),'utf8')).includes('private-test-secret'));assert.ok(!o.calls.includes('cut'));}));
+test('historical rendering needs explicit approval before file access',async()=>{await assert.rejects(renderHistoricalDemo({}),/HISTORICAL_INPUTS_NOT_APPROVED/);});
+test('generic scenario uses explicit isolated client approval',()=>fixture(async o=>{const approvals=[];const r=await runProduction({...req,scenarioId:'independent-auth-01'},{...o,approve:async id=>{approvals.push(id);return false;}});assert.equal(r.status,'production-blocked');assert.deepEqual(approvals,['isolated-client-execution']);assert.deepEqual(o.calls,['validate']);}));
+test('optional missing effect is reported as incomplete, never passed',()=>fixture(async o=>{o.adapters.intro=async()=>({ok:true,status:'not-implemented'});const r=await runProduction(req,o);assert.equal(r.status,'production-incomplete-review-required');assert.equal(r.events.find(x=>x.stage==='intro').status,'not-implemented');}));

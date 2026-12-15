@@ -1,0 +1,52 @@
+// Approved sampled capture, not native recordVideo: no unmasked recording on disk.
+import {createPrivacyCapture} from './privacy.mjs';
+import {performance} from 'node:perf_hooks';
+import {setTimeout as delay} from 'node:timers/promises';
+import {mkdir,writeFile,rm,realpath} from 'node:fs/promises';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const exec=promisify(execFile);
+const fail=code=>{throw Error(code)};
+const png=b=>Buffer.isBuffer(b)&&b.length>=24&&b.subarray(0,8).toString('hex')==='89504e470d0a1a0a';
+export async function captureSegment({session,stage,approve,review,extraMasks=[],seconds=3,fps=5,signal,outputRoot='output/core/segments'}={}) {
+ if(!['public','demo-content'].includes(stage)||typeof approve!=='function'||typeof review!=='function'||!Number.isInteger(seconds)||seconds<1||seconds>15||![1,2,3,5,6,10].includes(fps))fail('SEGMENT_CONFIG_INVALID');
+ const tab=session.activeId(),page=session.page(tab),url=page.url();
+ let invalid=false,reason='SEGMENT_INVALIDATED',bytes=0,dir,guard;const frames=[];
+ const invalidate=()=>{invalid=true;};
+ const nav=frame=>{if(!frame||typeof page.mainFrame!=='function'||frame===page.mainFrame())invalidate();};
+ const check=()=>{if(signal?.aborted)fail('SEGMENT_CANCELLED');if(invalid||page.isClosed()||session.activeId()!==tab||page.url()!==url)fail('SEGMENT_INVALIDATED');session.list();};
+ page.on('framenavigated',nav);page.on('close',invalidate);
+ try{
+ check();if(await approve('reviewed-public-segment')!==true)fail('SEGMENT_NOT_APPROVED');check();
+ guard=createPrivacyCapture({session,extraMasks,approve:()=>{check();return true;},onBlocked:r=>{reason=r;},sink:async b=>{try{check();if(!png(b)||bytes+b.length>96*1024*1024)fail('SEGMENT_FRAME_LIMIT');bytes+=b.length;frames.push(Buffer.from(b));}finally{b.fill(0);}}});guard.setStage(stage);
+ const start=performance.now(),period=1000/fps,count=seconds*fps;
+ const timestamps=[];
+ for(let i=0;i<count;i++){
+  const wait=start+i*period-performance.now();if(wait>0)await delay(wait,undefined,{signal});check();
+  // Refuse to silently compress time when screenshot throughput cannot keep up.
+  if(performance.now()-start-i*period>period)fail('SEGMENT_CAPTURE_TOO_SLOW');
+  timestamps.push(Math.round(performance.now()-start));
+  try{await guard.capture();}catch{fail(reason);}check();
+ }
+ if(performance.now()-start>seconds*1000+period)fail('SEGMENT_CAPTURE_TOO_SLOW');
+ // Review callback is trusted local code. Copies are wiped afterwards.
+ const copies=frames.map(b=>Buffer.from(b));let accepted;
+ try{accepted=await review(copies);}finally{copies.forEach(b=>b.fill(0));}
+ check();if(accepted!==true)fail('SEGMENT_REVIEW_REJECTED');
+ await mkdir(outputRoot,{recursive:true});dir=join(await realpath(outputRoot),randomUUID());await mkdir(dir);
+ for(let i=0;i<frames.length;i++){check();await writeFile(join(dir,`frame-${String(i).padStart(4,'0')}.png`),frames[i],{flag:'wx',mode:0o600});}
+ check();const report={version:1,status:'sampled-segment-reviewed',fps,frames:frames.length,durationSeconds:frames.length/fps,timestampsMs:timestamps,privacyReviewed:true,publicationApproved:false};
+ await writeFile(join(dir,'report.json'),JSON.stringify(report,null,2),{flag:'wx'});check();return {dir,...report};
+ }catch(e){if(dir)await rm(dir,{recursive:true,force:true});const code=signal?.aborted?'SEGMENT_CANCELLED':e?.message;fail(typeof code==='string'&&/^(SEGMENT_(INVALIDATED|CANCELLED|NOT_APPROVED|REVIEW_REJECTED|CAPTURE_TOO_SLOW|FRAME_LIMIT)|CAPTURE_[A-Z_]+)$/.test(code)?code:'SEGMENT_FAILED');}
+ finally{guard?.close();frames.forEach(b=>b.fill(0));page.off('framenavigated',nav);page.off('close',invalidate);}
+}
+// Only reviewed frames from the caller's trusted local segment. Output is silent.
+export async function encodeSegment({segment,approve}={}){
+ if(segment?.status!=='sampled-segment-reviewed'||segment.privacyReviewed!==true||segment.publicationApproved!==false||![1,2,3,5,6,10].includes(segment.fps)||!Number.isInteger(segment.frames)||segment.frames<1||segment.frames>150||typeof approve!=='function'||await approve('encode-reviewed-segment')!==true)fail('SEGMENT_ENCODE_DENIED');
+ const dir=await realpath(segment.dir),file=join(dir,`segment-${randomUUID()}.mp4`);
+ try{await exec('ffmpeg',['-nostdin','-n','-v','error','-framerate',String(segment.fps),'-start_number','0','-i',join(dir,'frame-%04d.png'),'-frames:v',String(segment.frames*30/segment.fps),'-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30','-an','-c:v','libx264','-threads','2','-pix_fmt','yuv420p',file],{timeout:120000,windowsHide:true});
+ const {stdout}=await exec('ffprobe',['-v','error','-show_streams','-of','json',file],{timeout:15000,windowsHide:true});const streams=JSON.parse(stdout).streams,v=streams[0];if(streams.length!==1||v.codec_name!=='h264'||v.width!==1920||v.height!==1080||v.avg_frame_rate!=='30/1'||Math.abs(Number(v.nb_frames)/30-segment.frames/segment.fps)>1/30+1e-6)fail('SEGMENT_ENCODE_INVALID');return {file,frames:Number(v.nb_frames),durationSeconds:Number(v.nb_frames)/30,publicationApproved:false};
+ }catch{await rm(file,{force:true});fail('SEGMENT_ENCODE_FAILED');}
+}

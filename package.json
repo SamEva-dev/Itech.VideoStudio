@@ -1,0 +1,25 @@
+{
+  "name": "itech-videostudio",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "doctor": "node --experimental-strip-types src/cli.ts doctor",
+    "config:check": "node --experimental-strip-types src/cli.ts config:check",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "agent:inventory": "node --experimental-strip-types src/ollama/agent-inventory.ts",
+    "ai:models": "node --experimental-strip-types src/cli.ts ai:models",
+    "ai:generate": "node --experimental-strip-types src/cli.ts ai:generate",
+    "agent:run": "node --experimental-strip-types src/agent/worker.ts"
+  },
+  "dependencies": {
+    "kokoro-js": "1.2.1",
+    "playwright": "1.65.2"
+  },
+  "devDependencies": {
+    "@playwright/mcp": "0.0.86"
+  }
+}

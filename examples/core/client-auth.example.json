@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "scenarioId": "client-demo-001",
+  "publicationApproved": false,
+  "authProfile": {
+    "environment": "isolated-test",
+    "mode": "standard",
+    "emailVerification": "disabled",
+    "origins": ["https://app.example.test"],
+    "urls": {
+      "register": "https://app.example.test/signup",
+      "login": "https://app.example.test/signin",
+      "protected": "https://app.example.test/workspace"
+    },
+    "markers": {
+      "registrationSuccess": "[data-testid='created']",
+      "loginForm": "[data-testid='login-form']",
+      "protectedMarker": "[data-testid='workspace']"
+    }
+  },
+  "voiceProfile": {
+    "fr": {"voice":"ff_siwis","speed":1},
+    "en": {"voice":"af_heart","speed":1}
+  },
+  "extraMasks": ["input[autocomplete='name']"]
+}

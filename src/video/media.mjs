@@ -1,0 +1,6 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const exec=promisify(execFile);
+export function encodeArgs(input,output){return ['-nostdin','-n','-i',input,'-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30','-an','-c:v','libx264','-preset','medium','-crf','19','-pix_fmt','yuv420p','-movflags','+faststart',output];}
+export function validateMedia(data){const v=data.streams?.find(s=>s.codec_type==='video'); if(!v||v.width!==1920||v.height!==1080||v.codec_name!=='h264'||v.avg_frame_rate!=='30/1'||!Number.isFinite(Number(data.format?.duration))||Number(data.format.duration)<=0||data.streams.some(s=>s.codec_type==='audio'))throw Error('Vidéo non conforme');return {width:v.width,height:v.height,fps:30,codec:v.codec_name,durationSeconds:Number(data.format.duration),audio:false};}
+export async function render(input,output){await exec('ffmpeg',encodeArgs(input,output),{timeout:300000,maxBuffer:4*1024*1024,windowsHide:true}); const {stdout}=await exec('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output],{timeout:30000,windowsHide:true});return validateMedia(JSON.parse(stdout));}

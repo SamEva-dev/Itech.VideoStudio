@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {replayMode,uniqueOption,replayTimeline,replayStatus} from '../src/video/replay-policy.mjs';
+test('répétition par défaut et mode explicite',()=>{assert.equal(replayMode(),'dry-run');assert.equal(replayMode('commit'),'commit');assert.throws(()=>replayMode('auto'));});
+test('sélection exacte et unique',()=>{assert.equal(uniqueOption([{value:'a'}],'a'),'a');assert.throws(()=>uniqueOption([{value:'a'},{value:'a'}],'a'));assert.throws(()=>uniqueOption([{value:'a',disabled:true}],'a'));});
+test('chronologie répétition',()=>{const t=replayTimeline(['navigation','form','review','end'].map((id,i)=>({id,seconds:i+1})),6,'dry-run');assert.equal(t.scenes.length,3);assert.equal(t.publicationApproved,false);});
+test('chronologie création et limites',()=>{const e=['navigation','form','submit','result','end'].map((id,i)=>({id,seconds:i+1}));assert.equal(replayTimeline(e,6,'commit').scenes.length,4);assert.throws(()=>replayTimeline(e,4,'commit'));assert.throws(()=>replayTimeline(e,6,'dry-run'));});
+test('écriture incertaine jamais réussie',()=>{assert.equal(replayStatus('commit',true,false,true),'unconfirmed-write');assert.equal(replayStatus('commit',true,true,true),'captured-verified-assisted');assert.equal(replayStatus('dry-run',false,false,true),'captured-dry-run');});

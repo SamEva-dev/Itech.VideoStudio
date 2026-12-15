@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateManifest,planScene,sceneCues,renderScenes} from '../src/core/scene-render.mjs';
+const fixture=()=>({version:1,id:'vid-auth-001',publicationApproved:false,privacyReviewed:true,scenes:[{id:'register',kind:'clip',video:'register.mp4',audio:{fr:'fr/register.wav',en:'en/register.wav'},narration:{fr:'Créer un compte.',en:'Create an account.'}},{id:'sso',kind:'card',video:null,title:{fr:'Connexion',en:'Sign in'},audio:{fr:'fr/sso.wav',en:'en/sso.wav'},narration:{fr:'Se connecter.',en:'Sign in.'}}]});
+test('arbitrary ordered scene IDs',()=>assert.equal(validateManifest(fixture()).scenes.length,2));
+test('duplicate scene rejected',()=>{const m=fixture();m.scenes[1].id='register';assert.throws(()=>validateManifest(m));});
+test('path traversal rejected',()=>{const m=fixture();m.scenes[0].video='../private.mp4';assert.throws(()=>validateManifest(m));});
+test('publication blocked',()=>{const m=fixture();m.publicationApproved=true;assert.throws(()=>validateManifest(m));});
+test('bilingual narration required',()=>{const m=fixture();m.scenes[0].narration.en='';assert.throws(()=>validateManifest(m));});
+test('frame plan holds source or audio',()=>{assert.equal(planScene(2,1).frames,60);assert.equal(planScene(1,2).frames,72);});
+test('subtitles relative to scene frames',()=>{const c=sceneCues('Créer un compte.',planScene(1,1,60));assert.equal(c[0].start,2000);assert.equal(c.at(-1)?.end,3000);});
+test('approval precedes media access',async()=>assert.rejects(renderScenes({manifest:fixture(),inputRoot:'missing',approve:()=>false}),/MEDIA_REVIEW_REQUIRED/));

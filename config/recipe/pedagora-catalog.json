@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "app": "pedagora",
+  "sourceSha256": "09a4b80d05d4e269ed016445dd0aac85adce0bd6b95b6467cd45ea2e94ec11da",
+  "features": {
+    "assign-manager": {
+      "module": "organization",
+      "priority": "later"
+    },
+    "assign-user": {
+      "module": "access",
+      "priority": "launch"
+    },
+    "attendance-status": {
+      "module": "attendance",
+      "priority": "later"
+    },
+    "calendar-views": {
+      "module": "planning",
+      "priority": "later"
+    },
+    "choose-organization": {
+      "module": "access",
+      "priority": "launch"
+    },
+    "cohort-create": {
+      "module": "cohorts",
+      "priority": "launch"
+    },
+    "cohort-edit": {
+      "module": "cohorts",
+      "priority": "later"
+    },
+    "cohort-enroll": {
+      "module": "cohorts",
+      "priority": "launch"
+    },
+    "competency-progress": {
+      "module": "competencies",
+      "priority": "later"
+    },
+    "configure-reference": {
+      "module": "organization",
+      "priority": "launch"
+    },
+    "configure-training": {
+      "module": "organization",
+      "priority": "launch"
+    },
+    "create-session": {
+      "module": "sessions",
+      "priority": "launch"
+    },
+    "create-site": {
+      "module": "organization",
+      "priority": "launch"
+    },
+    "document-import": {
+      "module": "documents",
+      "priority": "later"
+    },
+    "document-preview-download": {
+      "module": "documents",
+      "priority": "later"
+    },
+    "document-search": {
+      "module": "documents",
+      "priority": "later"
+    },
+    "driving-assessment": {
+      "module": "driving",
+      "priority": "later"
+    },
+    "exam-assessment": {
+      "module": "certification",
+      "priority": "later"
+    },
+    "exam-assign-jury": {
+      "module": "certification",
+      "priority": "later"
+    },
+    "exam-create": {
+      "module": "certification",
+      "priority": "later"
+    },
+    "exam-result": {
+      "module": "certification",
+      "priority": "later"
+    },
+    "internship-create": {
+      "module": "internships",
+      "priority": "launch"
+    },
+    "internship-evaluation": {
+      "module": "internships",
+      "priority": "later"
+    },
+    "internship-hours": {
+      "module": "internships",
+      "priority": "later"
+    },
+    "invite-user": {
+      "module": "access",
+      "priority": "launch"
+    },
+    "learner-create": {
+      "module": "learners",
+      "priority": "launch"
+    },
+    "learner-profile": {
+      "module": "learners",
+      "priority": "launch"
+    },
+    "learner-search": {
+      "module": "learners",
+      "priority": "later"
+    },
+    "organization-branding": {
+      "module": "administration",
+      "priority": "later"
+    },
+    "organization-preferences": {
+      "module": "administration",
+      "priority": "later"
+    },
+    "plan-session": {
+      "module": "planning",
+      "priority": "launch"
+    },
+    "presentation-assessment": {
+      "module": "presentations",
+      "priority": "later"
+    },
+    "reports": {
+      "module": "reports",
+      "priority": "later"
+    },
+    "setup-assistant": {
+      "module": "organization",
+      "priority": "launch"
+    },
+    "sign-in-sso": {
+      "module": "authentication",
+      "priority": "launch"
+    },
+    "sign-in-standard": {
+      "module": "authentication",
+      "priority": "launch"
+    },
+    "sign-out": {
+      "module": "authentication",
+      "priority": "launch"
+    },
+    "signature-confirm": {
+      "module": "signatures",
+      "priority": "later"
+    },
+    "signature-dispute": {
+      "module": "signatures",
+      "priority": "later"
+    },
+    "signature-request": {
+      "module": "attendance",
+      "priority": "later"
+    },
+    "statistics": {
+      "module": "statistics",
+      "priority": "later"
+    },
+    "take-attendance": {
+      "module": "sessions",
+      "priority": "launch"
+    },
+    "work-context": {
+      "module": "work-context",
+      "priority": "launch"
+    }
+  }
+}

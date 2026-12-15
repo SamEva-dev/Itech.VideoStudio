@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "locaguest",
+  "name": "LocaGuest",
+  "publicationApproved": false,
+  "palette": {
+    "background": "#122743",
+    "foreground": "#FFFFFF",
+    "accent": "#38BDF8"
+  },
+  "logo": null,
+  "watermark": {
+    "enabled": false,
+    "position": "top-right",
+    "opacity": 0.75
+  },
+  "copy": {
+    "fr": {
+      "tagline": "Gestion locative",
+      "outro": "Merci de votre attention",
+      "chapterLabel": "Étape"
+    },
+    "en": {
+      "tagline": "Rental management",
+      "outro": "Thank you for watching",
+      "chapterLabel": "Step"
+    }
+  },
+  "animation": {
+    "fadeSeconds": 0.4,
+    "maxZoom": 1.025
+  }
+}

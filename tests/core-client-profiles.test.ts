@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateClientProject,describeClientProject,compileClientScenario} from '../src/core/client-profiles.mjs';
+import {validateCliProfile} from '../src/core/production-cli.mjs';
+const fixture=async(name='client-project')=>JSON.parse(await readFile(`examples/core/${name}.example.json`,'utf8'));
+test('client project compiles legacy-compatible profile without mutating source',async()=>{const p=await fixture(),before=structuredClone(p);const c=compileClientScenario(p,'client-demo-001');assert.equal(c.scenarioId,'client-demo-001');assert.equal(c.authProfile.mode,'standard');validateCliProfile(c);assert.deepEqual(p,before);});
+test('public project is a draft and cannot execute',async()=>{const p=await fixture('public-project');assert.equal(describeClientProject(p).scenarios[0].status,'draft-runner-unavailable');assert.throws(()=>compileClientScenario(p,'public-demo'),/SCENARIO_RUNNER_UNAVAILABLE/);});
+test('business runner cannot be bypassed',async()=>{const p=await fixture();assert.throws(()=>compileClientScenario(p,'client-business-001'),/SCENARIO_RUNNER_UNAVAILABLE/);});
+test('foreign target blocked',async()=>{const p=await fixture();p.scenarios[1].steps[0].target='https://outside.test/';assert.throws(()=>validateClientProject(p),/ORIGIN_DENIED/);});
+test('production environment and publication denied',async()=>{const p=await fixture();p.environment.kind='production';assert.throws(()=>validateClientProject(p),/ENVIRONMENT_INVALID/);p.environment.kind='isolated-test';p.publicationApproved=true;assert.throws(()=>validateClientProject(p),/PROJECT_VERSION_OR_APPROVAL_INVALID/);});
+test('duplicate scenarios rejected',async()=>{const p=await fixture();p.scenarios.push(p.scenarios[0]);assert.throws(()=>validateClientProject(p),/SCENARIO_DUPLICATE/);});
+test('fill requires reference and cannot claim read effect',async()=>{const p=await fixture();const st=p.scenarios[1].steps[0];Object.assign(st,{kind:'fill',target:'#password',effect:'unknown'});assert.throws(()=>validateClientProject(p),/SECRET_REFERENCE_REQUIRED/);st.secretRef='demo-password';st.effect='read';assert.throws(()=>validateClientProject(p),/ACTION_EFFECT_UNSAFE/);st.effect='unknown';validateClientProject(p);});
+test('unknown inline credential property rejected',async()=>{const p=await fixture();p.authentication.password='example';assert.throws(()=>validateClientProject(p),/AUTHENTICATION_INVALID/);});
+test('unsupported settings rejected rather than ignored',async()=>{const p=await fixture();p.capture.fps=60;assert.throws(()=>validateClientProject(p),/CAPTURE_INVALID/);p.capture.fps=30;p.narration.model='other';assert.throws(()=>validateClientProject(p),/NARRATION_UNSUPPORTED/);});

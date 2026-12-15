@@ -1,0 +1,5 @@
+# HOTFIX-CORE-007G-02 — CAPTURE_INVALIDATED
+
+The previous privacy capture invalidated approval on every Playwright framenavigated event, including child frames. The new handler invalidates on main-frame navigation (including same-URL reload), unknown events, close, explicit suspension, and retains existing session/tab/URL checks. Child-frame navigation alone does not invalidate because iframe elements are masked by the screenshot call. No automatic retries or approval bypass. This does not constitute a complete browser privacy boundary; human review remains required, and masking is not verified against a real Chromium in this environment.
+
+Extract over the previous hotfix, run npm test (244 expected). Keep the old blocked job; do not resume it. Only after confirming no account was created and environment is isolated from Panda, start a new job using the existing reviewed profile. If blocked again provide capture-diagnostic.json and checkpoint.json after checking for sensitive data. The old diagnostic establishes capture invalidation, not which event triggered it.

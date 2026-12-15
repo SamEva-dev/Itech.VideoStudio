@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {configuration,decision,runAgent} from '../src/agent/worker.ts';
+const id='11111111-1111-1111-1111-111111111111';
+const env={IVS_API_ORIGIN:'https://example.com',IVS_WORKSPACE_ID:id,IVS_AGENT_ID:id,IVS_AGENT_KEY:'A'.repeat(64)};
+const collect=async()=>({version:'0.2.0',tools:['ollama'],ollamaModels:['qwen:4b'],hardware:{platform:'win32',architecture:'x64',logicalCpus:8,memoryMiB:16384}});
+test('agent validates before sending',()=>{assert.throws(()=>configuration({...env,IVS_AGENT_KEY:'bad'}));assert.throws(()=>configuration({...env,IVS_OLLAMA_URL:'http://example.com'}));});
+test('backoff bounded and revocation terminal',()=>{assert.equal(decision(401,0).stop,true);assert.equal(decision(429,0).delayMs,30000);assert.equal(decision(503,99).delayMs,300000);assert.equal(decision(204,3).failures,0);});
+test('worker sends real inventory sequentially and stops on revoked key',async()=>{let calls=0;const waits:number[]=[];const logs:string[]=[];const result=await runAgent(env,new AbortController().signal,{collect,send:async(url,init)=>{calls++;assert.equal(new Headers(init?.headers).get('X-Agent-Key'),env.IVS_AGENT_KEY);assert.equal(init?.redirect,'error');assert.equal(JSON.parse(String(init?.body)).hardware.logicalCpus,8);return new Response(null,{status:calls===1?204:401});},sleep:async ms=>{waits.push(ms);},log:m=>logs.push(m)});assert.equal(result,1);assert.equal(calls,2);assert.deepEqual(waits,[30000]);assert.ok(logs.every(x=>!x.includes(env.IVS_AGENT_KEY)));});
+test('network failures retry and shutdown prevents new heartbeat',async()=>{const c=new AbortController();let calls=0;const result=await runAgent(env,c.signal,{collect,send:async()=>{calls++;throw Error(env.IVS_AGENT_KEY);},sleep:async()=>{c.abort();},log:m=>assert.ok(!m.includes(env.IVS_AGENT_KEY))});assert.equal(result,0);assert.equal(calls,1);});

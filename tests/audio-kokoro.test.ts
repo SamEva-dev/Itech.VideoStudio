@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { generateSamples, inspectWav, samples } from '../src/audio/kokoro.mjs';
+test('voix FR et EN distinctes',()=>{assert.equal(samples.length,3); assert.ok(samples.some(s=>s.lang==='fr')); assert.ok(samples.some(s=>s.lang==='en'));});
+test('contrôle WAV valide',()=>{assert.equal(inspectWav('a.wav',()=>({status:0,stdout:JSON.stringify({streams:[{codec_type:'audio',sample_rate:'24000',channels:1,codec_name:'pcm_s16le'}],format:{duration:'2',format_name:'wav'}})})).durationSeconds,2);});
+test('rejet audio invalide',()=>assert.throws(()=>inspectWav('a.wav',()=>({status:0,stdout:'{"streams":[],"format":{}}'}))));
+test('génération et rapport avec synthétiseur simulé',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-'));try{const dir=await generateSamples({root,load:async()=>({generate:async()=>({save:async(p)=>writeFile(p,'mock')})}),probe:()=>({durationSeconds:2})});const report=JSON.parse(await readFile(join(dir,'report.json'),'utf8'));assert.equal(report.samples.length,3);assert.equal(report.publicationApproved,false);}finally{await rm(root,{recursive:true,force:true});}});

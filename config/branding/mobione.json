@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "mobione",
+  "name": "MobiOne",
+  "publicationApproved": false,
+  "palette": {
+    "background": "#122743",
+    "foreground": "#FFFFFF",
+    "accent": "#34D399"
+  },
+  "logo": null,
+  "watermark": {
+    "enabled": false,
+    "position": "top-right",
+    "opacity": 0.75
+  },
+  "copy": {
+    "fr": {
+      "tagline": "Mobilité",
+      "outro": "Merci de votre attention",
+      "chapterLabel": "Étape"
+    },
+    "en": {
+      "tagline": "Mobility",
+      "outro": "Thank you for watching",
+      "chapterLabel": "Step"
+    }
+  },
+  "animation": {
+    "fadeSeconds": 0.4,
+    "maxZoom": 1.025
+  }
+}

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadProfile,validateProfile,contrast} from '../src/branding/profile.mjs';
+const load=()=>loadProfile('config/branding/pedagora.json','pedagora');
+test('quatre profils indépendants',async()=>{for(const id of ['pedagora','locaguest','mobione','vps-control-center'])assert.equal((await loadProfile(`config/branding/${id}.json`,id)).id,id);});
+test('contraste et couleurs',async()=>{const p=await load();assert.equal(contrast('#000000','#FFFFFF'),21);p.palette.foreground=p.palette.background;assert.throws(()=>validateProfile(p),/contraste/);});
+test('identité attendue',async()=>assert.throws(()=>validateProfile(awaited,'autre'),/identité/));
+const awaited=await load();
+test('logo distant et traversée rejetés',async()=>{for(const logo of ['https://example.com/logo.png','assets/../logo.png','assets/x.svg'])assert.throws(()=>validateProfile({...awaited,logo}),/logo/);});
+test('langues obligatoires',()=>assert.throws(()=>validateProfile({...awaited,copy:{fr:awaited.copy.fr}}),/texte en/));
+test('publication et animation bornées',()=>{assert.throws(()=>validateProfile({...awaited,publicationApproved:true}),/approuvé/);assert.throws(()=>validateProfile({...awaited,animation:{fadeSeconds:.4,maxZoom:2}}),/animation/);});
+test('filigrane borné et copie indépendante',()=>{assert.throws(()=>validateProfile({...awaited,watermark:{...awaited.watermark,opacity:2}}),/filigrane/);const p=validateProfile(awaited);p.name='Autre';assert.notEqual(p.name,awaited.name);});

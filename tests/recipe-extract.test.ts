@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extractRecipe} from '../src/recipe/extract.mjs';
+const p=(sourceIndex:number,style:string,text:string)=>({type:'paragraph',sourceIndex,style,text});
+const input=(blocks:unknown[])=>({version:1,status:'recipe-import-complete',source:{file:'test.docx',sha256:'a'.repeat(64)},blocks});
+const fixture=()=>input([p(1,'heading 1','Module'),p(2,'heading 2','PRO-UI-001 | Créer'),p(3,'GivenLine','Given un formulaire'),p(4,'Normal','When je saisis\nAnd je relis\nThen il est prêt'),p(5,'heading 2','Autre section'),p(6,'Normal','Then hors scénario')]);
+test('extraction multiligne et styles mixtes',()=>{const r=extractRecipe(fixture());assert.equal(r.statistics.completeGwt,1);assert.equal(r.statistics.steps,4);assert.deepEqual(r.scenarios[0].sectionPath,['Module']);assert.equal(r.scenarios[0].steps[2].phase,'when');});
+test('frontière de section et références',()=>{const s=extractRecipe(fixture()).scenarios[0];assert.equal(s.source.endIndex,4);assert.equal(s.steps[3].line,3);});
+test('identifiants dupliqués conservés',()=>{const r=extractRecipe(input([p(1,'Heading2','A-01 | Un'),p(2,'Heading2','A-01 | Deux')]));assert.equal(r.statistics.scenarios,2);assert.equal(r.statistics.uniqueIds,1);assert.notEqual(r.scenarios[0].key,r.scenarios[1].key);assert.ok(r.issues.some(x=>x.type==='duplicate-id'));});
+test('scénario incomplet signalé',()=>{const r=extractRecipe(input([p(1,'heading 3','A-01 | Test'),p(2,'Normal','And seul')]));assert.equal(r.statistics.completeGwt,0);assert.equal(r.issues.length,2);});
+test('métadonnées et approbations',()=>{const r=extractRecipe(input([p(1,'heading 3','A-01 | Test'),p(2,'Normal','Préconditions : test\nPriorité : P0\nRésultat observable : visible')]));assert.equal(r.scenarios[0].preconditions.length,1);assert.equal(r.scenarios[0].expectedResults.length,1);assert.equal(r.scenarios[0].metadata.length,1);assert.equal(r.executionApproved,false);assert.equal(r.scenarios[0].publicationApproved,false);});
+test('import invalide et indices non ordonnés rejetés',()=>{assert.throws(()=>extractRecipe({}));assert.throws(()=>extractRecipe(input([p(1,'Normal','x'),p(1,'Normal','y')])));});

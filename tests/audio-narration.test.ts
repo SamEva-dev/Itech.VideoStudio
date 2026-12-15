@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareSource,assembleNarration,generateNarration} from '../src/ollama/narration.ts';
+import {OllamaClient} from '../src/ollama/client.ts';
+import {readFileSync} from 'node:fs';
+const brief=JSON.parse(readFileSync(new URL('../sources/briefs/VID-013.json',import.meta.url),'utf8'));
+const pair={fr:'Préparez le formulaire.',en:'Prepare the form.'};
+const data={title:pair,intro:pair,outro:pair,scenes:['navigation','form','review'].map(id=>({id,narration:pair}))};
+test('narration dry-run sans création attendue',()=>{const s=prepareSource(brief);assert.match(s.scenes[2].expected,/aucune création/);assert.equal(s.mode,'dry-run');});
+test('narration préserve les scènes de la capture',()=>{const s=prepareSource(brief);const r=assembleNarration(s,data,'qwen');assert.deepEqual(r.scenes.map(x=>x.id),['navigation','form','review']);assert.equal(r.publicationApproved,false);assert.equal(r.status,'draft');});
+test('narration refuse ordre incorrect',()=>assert.throws(()=>assembleNarration(prepareSource(brief),{...data,scenes:[...data.scenes].reverse()},'qwen')));
+test('narration refuse langue absente ou texte trop long',()=>{assert.throws(()=>assembleNarration(prepareSource(brief),{...data,intro:{fr:'a'}},'qwen'));assert.throws(()=>assembleNarration(prepareSource(brief),{...data,outro:{...pair,en:'x'.repeat(301)}},'qwen'));});
+test('narration refuse scénario non pris en charge',()=>assert.throws(()=>prepareSource({...brief,id:'VID-014'})));
+test('narration génération simulée',async()=>{const c=new OllamaClient('http://localhost');c.models=async()=>['qwen'];c.chat=async()=>data;assert.equal((await generateNarration(c,'qwen',brief)).model,'qwen');});

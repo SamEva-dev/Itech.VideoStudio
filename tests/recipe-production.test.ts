@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {classifyRecipe} from '../src/recipe/classify.mjs';
+import {prepareProduction,registrationDraft,draftStep} from '../src/recipe/production.mjs';
+const hash=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
+function fixture(){const sha='a'.repeat(64), title='Connexion SSO';const scenario={id:'AUTH-UI-024',key:'AUTH-UI-024@1',title,source:{startIndex:1,endIndex:4},metadata:[{text:'Type: UI'}],steps:['given','when','then'].map(keyword=>({keyword,text:'private-secret-example'})),executionApproved:false,publicationApproved:false};const input={version:1,status:'recipe-extraction-complete',classification:'restricted-qa-source',source:{sha256:sha},executionApproved:false,publicationApproved:false,issues:[],scenarios:[scenario],statistics:{scenarios:1,uniqueIds:1,completeGwt:1,steps:3,issues:0}};const policy={version:1,app:'pedagora',sourceSha256:sha,modules:{'AUTH-UI':'authentication'},shortlist:{'AUTH-UI-024':{feature:'sign-in-sso',titleSha256:hash(title)}}};const raw=Buffer.from(JSON.stringify(input));const index={...classifyRecipe(input,policy),extractionSha256:hash(raw)};return {raw,index,policy};}
+const encode=(v:unknown)=>Buffer.from(JSON.stringify(v));
+test('creates only non-executable drafts without QA text',()=>{const {raw,index,policy}=fixture();const r=prepareProduction(raw,encode(index),policy);assert.equal(r.statistics.drafts,1);assert.equal(r.statistics.executable,0);assert.equal(r.drafts[0].executionApproved,false);assert.ok(r.drafts[0].steps.every(s=>!s.resolved&&s.target===null));assert.ok(!JSON.stringify(r).includes('private-secret-example'));});
+test('rejects altered classification approvals',()=>{const {raw,index,policy}=fixture();index.records[0].executionApproved=true;assert.throws(()=>prepareProduction(raw,encode(index),policy),/does not match/);});
+test('rejects mismatched extraction hash',()=>{const {raw,index,policy}=fixture();index.extractionSha256='b'.repeat(64);assert.throws(()=>prepareProduction(raw,encode(index),policy));});
+test('rejects mismatched policy source',()=>{const {raw,index,policy}=fixture();policy.sourceSha256='b'.repeat(64);assert.throws(()=>prepareProduction(raw,encode(index),policy),/source/);});
+test('pilot explicitly guards writes and optional mail branch',()=>{const p=registrationDraft();assert.equal(p.emailVerification,'unresolved');assert.equal(p.publicationApproved,false);assert.ok(p.steps.filter(s=>s.effect==='write').every(s=>s.requiresApproval));assert.equal(p.steps.find(s=>s.kind==='confirm-email')?.condition,'email-required');assert.ok(p.steps.some(s=>s.kind==='authenticate-sso'));});
+test('secret references pause capture and invalid action rejected',()=>{assert.equal(draftStep('login','fill',{secretRef:'test-account'}).capturePolicy,'pause-until-safe');assert.throws(()=>draftStep('bad','eval'));});

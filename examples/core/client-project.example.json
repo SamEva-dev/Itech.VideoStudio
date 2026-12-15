@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "application": {
+    "id": "client-demo",
+    "name": "Application fictive"
+  },
+  "environment": {
+    "id": "demo",
+    "kind": "isolated-test",
+    "baseUrl": "https://app.example.test/",
+    "origins": [
+      "https://app.example.test"
+    ]
+  },
+  "authentication": {
+    "mode": "standard",
+    "emailVerification": "disabled",
+    "urls": {
+      "register": "https://app.example.test/signup",
+      "login": "https://app.example.test/signin",
+      "protected": "https://app.example.test/workspace"
+    },
+    "markers": {
+      "registrationSuccess": "[data-testid='created']",
+      "loginForm": "[data-testid='login-form']",
+      "protectedMarker": "[data-testid='workspace']"
+    }
+  },
+  "capture": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "extraMasks": [
+      "input[autocomplete='name']"
+    ]
+  },
+  "narration": {
+    "model": "qwen3:8b",
+    "languages": [
+      "fr",
+      "en"
+    ],
+    "voices": {
+      "fr": {
+        "voice": "ff_siwis",
+        "speed": 1
+      },
+      "en": {
+        "voice": "af_heart",
+        "speed": 1
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "id": "client-demo-001",
+      "name": "Inscription et connexion",
+      "kind": "register-auth",
+      "steps": []
+    },
+    {
+      "id": "client-business-001",
+      "name": "Présentation métier",
+      "kind": "business-workflow",
+      "steps": [
+        {
+          "id": "open-workspace",
+          "kind": "navigate",
+          "tab": "app",
+          "target": "https://app.example.test/workspace",
+          "effect": "read",
+          "expected": "Espace de travail visible"
+        }
+      ]
+    }
+  ],
+  "publicationApproved": false
+}

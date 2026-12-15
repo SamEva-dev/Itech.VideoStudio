@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {OllamaClient} from '../src/ollama/client.ts';
+import {assemble,generate,validateBrief} from '../src/ollama/scenario.ts';
+const b={id:'VID-013',title:'Promotion',role:'Admin',given:'Démo',steps:[{action:'Ouvrir',expected:'Liste'}]};
+const d={title:{fr:'Promotion',en:'Cohort'},scenes:[{step:1,narration:{fr:'Ouvrez la liste.',en:'Open the list.'}}]};
+test('Ollama distant interdit',()=>assert.throws(()=>new OllamaClient('http://example.org')));
+test('brief invalide',()=>assert.throws(()=>validateBrief({...b,id:'../x'})));
+test('assemblage préserve les actions',()=>assert.equal(assemble(b,d,'qwen').scenes[0].action,'Ouvrir'));
+test('ordre invalide rejeté',()=>assert.throws(()=>assemble(b,{...d,scenes:[{...d.scenes[0],step:2}]},'qwen')));
+test('langue manquante rejetée',()=>assert.throws(()=>assemble(b,{...d,title:{fr:'a'}},'qwen')));
+test('génération avec client simulé',async()=>{const c=new OllamaClient('http://localhost'); c.models=async()=>['qwen']; c.chat=async()=>d; assert.equal((await generate(c,'qwen',b)).status,'draft');});
+test('modèle absent',async()=>{const c=new OllamaClient('http://localhost');c.models=async()=>[];await assert.rejects(generate(c,'qwen',b),/non installé/);});

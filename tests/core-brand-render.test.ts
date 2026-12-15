@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {brandPlan,renderBrand} from '../src/core/brand-render.mjs';
+const profile=JSON.parse(readFileSync('examples/core/demo-brand.json','utf8'));
+const lang=(l:string)=>({file:`independent-${l}.mp4`,srt:`independent-${l}.srt`,frames:60,durationSeconds:2.021,scenes:[{id:'one',startFrame:0,frames:30},{id:'two',startFrame:30,frames:30}]});
+const report=()=>({id:'independent',status:'generic-render-complete',publicationApproved:false,languages:{fr:lang('FR'),en:lang('EN')}});
+test('brand formats preserve dynamic scene timing',()=>{for(const [f,w,h] of [['16:9',1920,1080],['9:16',1080,1920],['1:1',1080,1080]] as const){const p=brandPlan(report(),profile,f);assert.equal(p.width,w);assert.equal(p.height,h);assert.deepEqual(p.languages.fr.chapters,[{id:'one',start:0,end:1},{id:'two',start:1,end:2}]);}});
+test('brand rejects unknown format',()=>assert.throws(()=>brandPlan(report(),profile,'4:3')));
+test('brand rejects unapproved source contract',()=>assert.throws(()=>brandPlan({...report(),publicationApproved:true},profile,'16:9')));
+test('brand rejects arbitrary file paths',()=>{const r=report();r.languages.fr.file='../secret.mp4';assert.throws(()=>brandPlan(r,profile,'16:9'));});
+test('brand rejects gaps in timeline',()=>{const r=report();r.languages.fr.scenes[1].startFrame=31;assert.throws(()=>brandPlan(r,profile,'16:9'));});
+test('brand rejects mismatched bilingual scenes',()=>{const r=report();r.languages.en.scenes[1].id='other';assert.throws(()=>brandPlan(r,profile,'16:9'));});
+test('brand rejects invalid profile contrast',()=>{const p=structuredClone(profile);p.palette.foreground=p.palette.background;assert.throws(()=>brandPlan(report(),p,'16:9'));});

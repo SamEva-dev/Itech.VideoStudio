@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "app": "pedagora",
+  "sourceSha256": "09a4b80d05d4e269ed016445dd0aac85adce0bd6b95b6467cd45ea2e94ec11da",
+  "modules": {
+    "AUTH-UI": "authentication",
+    "CTX-UI": "work-context",
+    "MENU-UI": "navigation",
+    "ORG-INIT": "organization",
+    "ORG-COM": "organization",
+    "ORG-SPEC": "organization",
+    "ACC-UI": "access",
+    "ACC-MULTI": "access",
+    "TEN-UI": "work-context",
+    "PRO-UI": "cohorts",
+    "STG-UI": "learners",
+    "STA-UI": "internships",
+    "PLN-UI": "planning",
+    "SES-UI": "sessions",
+    "PRE-UI": "attendance",
+    "CON-UI": "driving",
+    "FIC-UI": "presentations",
+    "COM-UI": "competencies",
+    "DOC-UI": "documents",
+    "RAP-UI": "reports",
+    "STA-STAT": "statistics",
+    "ADM-UI": "administration",
+    "SIG-E2E": "signatures",
+    "DAT-UI": "data-consistency",
+    "SEC-REPRISE": "security",
+    "INV-REPRISE": "invitations",
+    "JUR-INIT": "certification",
+    "JUR-SES": "certification",
+    "JUR-CAN": "certification",
+    "JUR-AFF": "certification",
+    "JUR-EVAL": "certification",
+    "JUR-DEC": "certification",
+    "JUR-TEN": "certification",
+    "DEA-STR": "reference-framework",
+    "DEA-RBAC": "reference-framework",
+    "DEA-VER": "reference-framework",
+    "DEA-CAT": "reference-framework"
+  },
+  "shortlist": {
+    "AUTH-UI-001": {
+      "feature": "sign-in-standard",
+      "titleSha256": "e33581733a4a7c69134e225b89a3075655d1b583b2142c6710cdf8cd19a59c36"
+    },
+    "AUTH-UI-004": {
+      "feature": "sign-in-standard",
+      "titleSha256": "0ec3fbdf93ea0606239032ff59f847941f0f47822b6f20b84414b8df34055c98"
+    },
+    "AUTH-UI-024": {
+      "feature": "sign-in-sso",
+      "titleSha256": "b44ce55a49913956bff9bb1eb2cbef71b96cbf24b23d02d1b05741663fb6b585"
+    },
+    "AUTH-UI-016": {
+      "feature": "sign-out",
+      "titleSha256": "ae992daab63f97046b721afac4bf6d7704d0d8e3b5e14777d948283bc9d9f336"
+    },
+    "ORG-INIT-001": {
+      "feature": "setup-assistant",
+      "titleSha256": "fca55841979636d6d07606dc80938e07a988504268e4521fd7a16c9bde88462f"
+    },
+    "ORG-INIT-002": {
+      "feature": "setup-assistant",
+      "titleSha256": "7f553eed647001dc8fcce33ed3647515081e81d19ecd587f3c45f6533542570f"
+    },
+    "ORG-INIT-004": {
+      "feature": "setup-assistant",
+      "titleSha256": "c299f2167326ab1efaa79e266cd1e5042a5bed34b494766508aecb4b30b9e181"
+    },
+    "ORG-COM-002": {
+      "feature": "assign-manager",
+      "titleSha256": "db89112df3e710502bc29d9ca84191da755ff462ab3b42d66e73e54a99ebe7e3"
+    },
+    "ORG-COM-003": {
+      "feature": "create-site",
+      "titleSha256": "4c9b66c763a1d785fefb67d761dcded9ef6b42ef23a619e86ad0e39c2b2f9967"
+    },
+    "ORG-COM-004": {
+      "feature": "configure-training",
+      "titleSha256": "0769e52b2e68df443d69919bb1fd497d168c691dc5bac70a2139fd3b4e8124a0"
+    },
+    "ORG-COM-005": {
+      "feature": "configure-reference",
+      "titleSha256": "f5812cded7ecd5fc217a72863729e19a73bfbe2a03e85c1142487bd6eec89e2e"
+    },
+    "CTX-UI-001": {
+      "feature": "work-context",
+      "titleSha256": "688b9c2120ee16cd7aa8b9212c34363627596c3cec2fbdd02df70608d2d6d0c6"
+    },
+    "ACC-UI-004": {
+      "feature": "invite-user",
+      "titleSha256": "3fe7327acd6b4a8bdc27a56a0036058178b91bcb05c74cc76b3003635528b702"
+    },
+    "ACC-UI-005": {
+      "feature": "invite-user",
+      "titleSha256": "d756b98626f922b91719f434b90abb087561f2e763c11466590e47eb0f95a344"
+    },
+    "ACC-UI-010": {
+      "feature": "assign-user",
+      "titleSha256": "77a146842ba88de64e5294f09adc0cfff2338d35a43b64e8f8376a29e38322f7"
+    },
+    "ACC-UI-011": {
+      "feature": "assign-user",
+      "titleSha256": "8511340913204f48c90adca699f2bc6f8a0ea1f9fff3cd79ae20eada26611597"
+    },
+    "ACC-UI-012": {
+      "feature": "assign-user",
+      "titleSha256": "45ad3a1de7b72dabe7f8243394ddafacc97c658f144b7e4f1b80b4ee2f9623a3"
+    },
+    "ACC-UI-013": {
+      "feature": "assign-user",
+      "titleSha256": "47e1b9842f582dfa4d9551f347e3537fcdca38688cb32c22506a458b986e9923"
+    },
+    "ACC-MULTI-004": {
+      "feature": "choose-organization",
+      "titleSha256": "eebb70ab7ba36d20e54e5a421f58516ef3b659d4d26b836f51b14aac56f6ecfe"
+    },
+    "ACC-MULTI-005": {
+      "feature": "choose-organization",
+      "titleSha256": "d3f874e29e85d5a6f560193eb0c11deb6fb86db2a54f25a9c40dea83e9e859ba"
+    },
+    "PRO-UI-013": {
+      "feature": "cohort-create",
+      "titleSha256": "de5fbc08a1e3163defc484116eaaf814fd0759a856d94284ea0f1f4e1427dcea"
+    },
+    "PRO-UI-018": {
+      "feature": "cohort-edit",
+      "titleSha256": "ef3e9a872c754c681594bca94e713e35d3f1d1cf4c940e160bdde6c709287cb8"
+    },
+    "PRO-UI-027": {
+      "feature": "cohort-enroll",
+      "titleSha256": "bb91005c672526d9f87e2a8e9b33e8609d137d1d133ffe592b2bc938db7a1c8d"
+    },
+    "STG-UI-008": {
+      "feature": "learner-create",
+      "titleSha256": "0695b136ded5c3e348397c72662f32da63518b6ff6260942ad7083660079b1a8"
+    },
+    "STG-UI-020": {
+      "feature": "learner-profile",
+      "titleSha256": "706147424f95d8a0cd0ac462c891512494c328d948013fca780eb9ca12ceab42"
+    },
+    "STG-UI-022": {
+      "feature": "learner-profile",
+      "titleSha256": "21a3d592d5ea987ecd25605578412168e876b2be808df8d481013b82623ddae3"
+    },
+    "STG-UI-023": {
+      "feature": "learner-profile",
+      "titleSha256": "7d56b5bb3f1452acc751a91756843d269cb6ffcc94c0c6edc7c899fdf399fb08"
+    },
+    "STG-UI-024": {
+      "feature": "learner-profile",
+      "titleSha256": "a5f44fb900041f81cf6a91fd75c892e1a66898930270c28c4ec54e33cfb52607"
+    },
+    "STG-UI-025": {
+      "feature": "learner-profile",
+      "titleSha256": "b3e667be991518b26bf9f7562dba6852fc3718db84179e8db7fa31ae544b951f"
+    },
+    "STG-UI-026": {
+      "feature": "learner-profile",
+      "titleSha256": "3725abfd280f4d20de047ccb6c5a81bf227c7d42c418f9750ceb45178ab303a6"
+    },
+    "STG-UI-027": {
+      "feature": "learner-profile",
+      "titleSha256": "53c2d574bd838e3272834ad56324ceb6581c4998ed90535c44b1da58483c4667"
+    },
+    "STG-UI-006": {
+      "feature": "learner-search",
+      "titleSha256": "98196ce8afa2267ac1ce3e90f2bd1da3678fae28e428ce7d4f09184af5742705"
+    },
+    "STG-UI-007": {
+      "feature": "learner-search",
+      "titleSha256": "d2c5bfabb637dbe2d788a6a669b13b7b9d4ce43023097c770857050a918f07c4"
+    },
+    "PLN-UI-003": {
+      "feature": "calendar-views",
+      "titleSha256": "561b528f27ab56a9c2b9693b18409e8605d52a7e50060543ac83dfc018384c6c"
+    },
+    "PLN-UI-004": {
+      "feature": "calendar-views",
+      "titleSha256": "bc9b5e8d159a08202cb1e4f032309e24fa3bc22233c9e5130a6b9808ed897eeb"
+    },
+    "PLN-UI-005": {
+      "feature": "calendar-views",
+      "titleSha256": "d6f3e5183b06baae0e7d92b740dc46cc866c57740d4a5f6e7c35e19c300bced4"
+    },
+    "PLN-UI-006": {
+      "feature": "calendar-views",
+      "titleSha256": "78217180fdefc3e02b7d52aad5ddd4b900eec6ee2d561a7ca1fdd15e53d018bb"
+    },
+    "PLN-UI-007": {
+      "feature": "calendar-views",
+      "titleSha256": "21e615480037076577a23976a4dc15a947b69d54a4972ef4b21bd78fc41469a0"
+    },
+    "PLN-UI-008": {
+      "feature": "calendar-views",
+      "titleSha256": "f6bc600866865bcf8721d82f00a270456188be1ba382bf039e6b3738d3fcde53"
+    },
+    "PLN-UI-021": {
+      "feature": "plan-session",
+      "titleSha256": "5b4c486e19dee0986525e1d7a3625dda3b2fe1881d0dd8b4ed26ae7b837abda0"
+    },
+    "SES-UI-008": {
+      "feature": "create-session",
+      "titleSha256": "beeffa5a7ac0822526c4125ec4ea42005dd0cc5aa6064e465f4d332c36833184"
+    },
+    "SES-UI-019": {
+      "feature": "create-session",
+      "titleSha256": "ba7112237570da6f48c5dce9d4fef1eeef29231625f7c3133bfd5d88cb355ff4"
+    },
+    "SES-UI-020": {
+      "feature": "create-session",
+      "titleSha256": "40d291eaf6234010aa6a29da29e146d7f003f7230bec00c80fce93efe0455b94"
+    },
+    "SES-UI-021": {
+      "feature": "create-session",
+      "titleSha256": "459aba804858fae09529e517b94b79a3b52b7a1ee69cab186832d76f251335f5"
+    },
+    "SES-UI-027": {
+      "feature": "take-attendance",
+      "titleSha256": "0a0c6d3756732bfb307a4b8f33dec2b03d640ba0e1401e721669670bdfc41197"
+    },
+    "SES-UI-028": {
+      "feature": "take-attendance",
+      "titleSha256": "072317b64fc8637ec3d896168d5d69ba703c7f73e816ebf4443178e2fc637cbd"
+    },
+    "PRE-UI-009": {
+      "feature": "attendance-status",
+      "titleSha256": "5beca8ecfed753f10f3f6b21a84e2af6fbf3db91690bb125e0084752847f5af7"
+    },
+    "PRE-UI-010": {
+      "feature": "attendance-status",
+      "titleSha256": "812d51267356cf6139fe92b634245d565eb35c2056cd07c4af3f585436ee52fe"
+    },
+    "PRE-UI-011": {
+      "feature": "attendance-status",
+      "titleSha256": "a1ade5e03d715ce60f25d1706ca51649ed4173da3b6928ba1273a1cad7cd0a78"
+    },
+    "PRE-UI-012": {
+      "feature": "attendance-status",
+      "titleSha256": "4145bcb8cd4140f55d211cdad6e40ebae9c2b39fd4143a14edbe58f7dee8e08a"
+    },
+    "PRE-UI-014": {
+      "feature": "attendance-status",
+      "titleSha256": "79e19d8d690b07534ba3ab255e3809dccc994b46ec5d3426c14759de69b9e9e3"
+    },
+    "PRE-UI-025": {
+      "feature": "signature-request",
+      "titleSha256": "0dc13b3d63bc092ec55a1589bf650401eb14fa36b33576732ef275c0e90affed"
+    },
+    "PRE-UI-026": {
+      "feature": "signature-request",
+      "titleSha256": "9592b7cf69e010ff43f3b9c91f8f78d28ce16f0824299adebb4da2b5a660077a"
+    },
+    "SIG-E2E-016": {
+      "feature": "signature-confirm",
+      "titleSha256": "bceca8bb481be1e78450f652291287e03736a7689994b57fc2a64376b2938dbd"
+    },
+    "SIG-E2E-017": {
+      "feature": "signature-confirm",
+      "titleSha256": "da07cb8f6bf0d038677105d2f7de136d53951c81dd53764f4f6bc352977412ee"
+    },
+    "SIG-E2E-020": {
+      "feature": "signature-dispute",
+      "titleSha256": "c526f7671308a868fbf1106047cac061aa2873bf426d90f08ac9dc90720595f7"
+    },
+    "SIG-E2E-021": {
+      "feature": "signature-dispute",
+      "titleSha256": "64c02f285a62b8049cc9de6c095165f3c0461777c220f5079ba283e5c10023e1"
+    },
+    "CON-UI-009": {
+      "feature": "driving-assessment",
+      "titleSha256": "11dcb6de81f74847dd09f7316e501d43ffeb0c6743972f83c7b7b5cd6a9d50b3"
+    },
+    "CON-UI-024": {
+      "feature": "driving-assessment",
+      "titleSha256": "ff082d5dd45f4f933dc721ec6a29792b7410c050a6a3600919e220f790270964"
+    },
+    "CON-UI-026": {
+      "feature": "driving-assessment",
+      "titleSha256": "aef474f7b54b69a9724f3c9e7f5fc33d63dc304794cd640371a5e3a1df8486c6"
+    },
+    "CON-UI-030": {
+      "feature": "driving-assessment",
+      "titleSha256": "81e273d29989562a78fe2dd5b9375594d386b0ecbe7ac61d7881179d658ba79a"
+    },
+    "FIC-UI-010": {
+      "feature": "presentation-assessment",
+      "titleSha256": "42affad9217f12946388ff08f4afc7d0bee15e2815e72838604bb38ef3510242"
+    },
+    "FIC-UI-016": {
+      "feature": "presentation-assessment",
+      "titleSha256": "8c8330c767a48155b0362c2e4e80da8b5ea0f1d016b9ea0429b1782afab3955c"
+    },
+    "FIC-UI-018": {
+      "feature": "presentation-assessment",
+      "titleSha256": "cb3b80ed78a5c19d8d495f847ba0b06c6a03595bd6c06979c4e82c8c627a66d0"
+    },
+    "FIC-UI-019": {
+      "feature": "presentation-assessment",
+      "titleSha256": "660481f7e6ddf035b86f91806d5140374bc6cf5dcb5f7577ce5d989a91830e7e"
+    },
+    "FIC-UI-021": {
+      "feature": "presentation-assessment",
+      "titleSha256": "3848647cad79f92662a9beb076f56ccfd9f027cd763c61d882bf1ee015b3cfeb"
+    },
+    "FIC-UI-022": {
+      "feature": "presentation-assessment",
+      "titleSha256": "d735a7928ae520e7ae698a69ce81afab7e220eb5074ce576fada530e5aa7af1e"
+    },
+    "COM-UI-005": {
+      "feature": "competency-progress",
+      "titleSha256": "65b736ae4340a28354b1d225142eec2356be05cd3dd6c9db5f4b2ce0187842e3"
+    },
+    "COM-UI-008": {
+      "feature": "competency-progress",
+      "titleSha256": "1c46066dd472f28e357892bf1143988e773af0109c941ba3a803af1c783319f0"
+    },
+    "COM-UI-013": {
+      "feature": "competency-progress",
+      "titleSha256": "20469ef0320e2ff285eb9ca88e6b27369a0622c1f331dcf515c2363f7e02f6fb"
+    },
+    "COM-UI-016": {
+      "feature": "competency-progress",
+      "titleSha256": "6d51d67fca6dea806f1e7780111bfca0d66c6f27924ae933c040f543622caa96"
+    },
+    "STA-UI-008": {
+      "feature": "internship-create",
+      "titleSha256": "82ff9f9ec23797b85879c06ae9253697cbb598e462e2bcabf4a193ade0b28bf3"
+    },
+    "STA-UI-018": {
+      "feature": "internship-create",
+      "titleSha256": "a479f2df3db3087fca67276f8128b3987603b073ca57f5e1b60af60035fd21bf"
+    },
+    "STA-UI-019": {
+      "feature": "internship-create",
+      "titleSha256": "ff09f777a063cd96ade801bb1576788e62de9a1d045b9c5a22a5e10be3179829"
+    },
+    "STA-UI-022": {
+      "feature": "internship-create",
+      "titleSha256": "35db5e671f039484f52705f50920722ed536696764b89671462cbc0fded11c5f"
+    },
+    "STA-UI-024": {
+      "feature": "internship-hours",
+      "titleSha256": "d8efbeddaf1377696756f27be431aeaf465a1bb7bfbb28e2c3b2cd756e9a4316"
+    },
+    "STA-UI-027": {
+      "feature": "internship-hours",
+      "titleSha256": "7d7569bbb43ab69fdf90dd020b35a5c8273b8fef941023c05063362510ac7b09"
+    },
+    "STA-UI-038": {
+      "feature": "internship-evaluation",
+      "titleSha256": "1a049562c38c3ce49c0cfe167f411b2d0a50302b7338888f268b9d2dd7605cec"
+    },
+    "STA-UI-041": {
+      "feature": "internship-evaluation",
+      "titleSha256": "fdcdbabc410879824486cc2e4cca9caccb3a5644b681e386a3be17663780561b"
+    },
+    "DOC-UI-006": {
+      "feature": "document-import",
+      "titleSha256": "214589bc4f654e395449ce561d9672eadc341788410301d353da0708a98f3b10"
+    },
+    "DOC-UI-016": {
+      "feature": "document-import",
+      "titleSha256": "08cb9ebc0348a6c97fc8e7aadfdea86d074d3e49707740dff8bf48f9e4bc116e"
+    },
+    "DOC-UI-017": {
+      "feature": "document-import",
+      "titleSha256": "dfc5c3112ffee8caf19b06a3b3cfece79731cea2e79d65ff0e71ef67c0fb1f7f"
+    },
+    "DOC-UI-021": {
+      "feature": "document-search",
+      "titleSha256": "df0fdba5bc2db19f12afbdf541ce73b97748b0a7cd6f6e6c8586f9a61941bd87"
+    },
+    "DOC-UI-025": {
+      "feature": "document-search",
+      "titleSha256": "70de8f4eb2139487594d24a60ae18111f67958948f5d1385a65097a5859166b3"
+    },
+    "DOC-UI-031": {
+      "feature": "document-preview-download",
+      "titleSha256": "7de55e4375e8489bedbb0778eaf90a1c7493827c31a121fac50f574496f3fb3f"
+    },
+    "DOC-UI-032": {
+      "feature": "document-preview-download",
+      "titleSha256": "103ca7b259296835900275557566b08333de1bedb785e73343719541646c6fb7"
+    },
+    "RAP-UI-005": {
+      "feature": "reports",
+      "titleSha256": "55aea72800ddb784af9abeaeddaced6df337603b9dc2f458d513b1d59a45e002"
+    },
+    "RAP-UI-006": {
+      "feature": "reports",
+      "titleSha256": "d23e8e9a962dde1683923bdcee4a3c058fa25639617ce83f425634c30699fb6f"
+    },
+    "RAP-UI-007": {
+      "feature": "reports",
+      "titleSha256": "44f9a025d13f387c5fedcd3ca85f31117d023fde0073f7f2fe3fd113da4232a6"
+    },
+    "RAP-UI-008": {
+      "feature": "reports",
+      "titleSha256": "34329aef5bae7a233dfb7a496931b1a10513519b6aa9e3c92e604370e1f74f0a"
+    },
+    "RAP-UI-009": {
+      "feature": "reports",
+      "titleSha256": "b75e8e83d9dcf3c60cd20d8c5d9c7c90d68ba95449ec19a88621442428a30286"
+    },
+    "RAP-UI-011": {
+      "feature": "reports",
+      "titleSha256": "1b94d159b3bac232c03e8c27907f08038c62dfcec8d13648429d7e4097c990bc"
+    },
+    "RAP-UI-012": {
+      "feature": "reports",
+      "titleSha256": "6559b41abcc409c2f4ec318d6e1ac1e09e77b0434d782782f477b8c6ac691412"
+    },
+    "STA-STAT-003": {
+      "feature": "statistics",
+      "titleSha256": "41e1edc5255adfe65558538146db7ba6518133fe5ad50754d5fbabdb2604a812"
+    },
+    "STA-STAT-004": {
+      "feature": "statistics",
+      "titleSha256": "fdba3c72ed6a9b4af0e2f63faf402bda65e09e9576a79dea1ad690e37d41e854"
+    },
+    "STA-STAT-005": {
+      "feature": "statistics",
+      "titleSha256": "d30219f2f564895f9f997546f14a2aad1f34efe6435c122ff4c97b64d3c98589"
+    },
+    "STA-STAT-008": {
+      "feature": "statistics",
+      "titleSha256": "ac909291ad85243f19167d58d206094a95914b88c20b86fa426ab56deda2ee4e"
+    },
+    "STA-STAT-009": {
+      "feature": "statistics",
+      "titleSha256": "1b57a3941ca4efd28b874a32280c6c6bb4edfb0fbd0c5c14ce9bfd6c4b610d8a"
+    },
+    "STA-STAT-010": {
+      "feature": "statistics",
+      "titleSha256": "24370783af3f3f04f88da3aeb1a36cf8cf1d54ea6a6e11de0709e1915e721730"
+    },
+    "ADM-UI-011": {
+      "feature": "organization-branding",
+      "titleSha256": "86a52a5aea24b6c1347b1bfcb0f4bc856651eed46a20f79d58655ca7efc92ee8"
+    },
+    "ADM-UI-012": {
+      "feature": "organization-branding",
+      "titleSha256": "931430b4ac34d59b4981ba5ba6f9f261dba4b7cf90666a49fec9e75ffcbd9e2e"
+    },
+    "ADM-UI-029": {
+      "feature": "organization-preferences",
+      "titleSha256": "a02a1a9eaafe86a8d74c3e9da70a295c383192f5f909d83b0396a9095170bfe1"
+    },
+    "ADM-UI-030": {
+      "feature": "organization-preferences",
+      "titleSha256": "41d2952ce8467beb7a27d4f972dc67c367236dd9447c1c2c9e4011734913bb25"
+    },
+    "ADM-UI-032": {
+      "feature": "organization-preferences",
+      "titleSha256": "7f9050377fbeec53bda37cf70ff068d7edbe2c01fcfb885e36f0e0b9ee8ded61"
+    },
+    "JUR-SES-001": {
+      "feature": "exam-create",
+      "titleSha256": "a6f977c7142c56922d936173137638035849a609ea905a0bc8182896712acb59"
+    },
+    "JUR-AFF-002": {
+      "feature": "exam-assign-jury",
+      "titleSha256": "b9435b06bc355ee841b77f3975f07050a3c08476b3a26b3e7a6fe0e6e59baae2"
+    },
+    "JUR-EVAL-001": {
+      "feature": "exam-assessment",
+      "titleSha256": "92cc9d0329e063b9363024671db41ab6387cd11db76f11ab8d2cd0389d51ad8f"
+    },
+    "JUR-EVAL-002": {
+      "feature": "exam-assessment",
+      "titleSha256": "e3832636674340f7827dc8fcd22cbf2611dd0d2b6a290ef788daf8ce08ec7e7b"
+    },
+    "JUR-EVAL-003": {
+      "feature": "exam-assessment",
+      "titleSha256": "ee9d6c619838f3626ffbfeaf7ee095d5a33f7c94f2fe2f67c302e575dc0668fe"
+    },
+    "JUR-EVAL-004": {
+      "feature": "exam-assessment",
+      "titleSha256": "842e8435deb25c5a2479f1a785706540e68ee616d58abdab6b415066f86846eb"
+    },
+    "JUR-EVAL-006": {
+      "feature": "exam-assessment",
+      "titleSha256": "d5793d6fc9b6c52c34cc8f7358a29218bc9cd5a3803c33030e23adbfd13acda4"
+    },
+    "JUR-DEC-001": {
+      "feature": "exam-result",
+      "titleSha256": "297fc663397ecd1fb2643b7cfb39e0531307ff55b3ccc370c567657ef8fdc897"
+    },
+    "JUR-DEC-007": {
+      "feature": "exam-result",
+      "titleSha256": "7f339e7fa00a0edef52981097034c9605a8c1f5dfe4f8e750ee22d4ab45e31dd"
+    }
+  }
+}
