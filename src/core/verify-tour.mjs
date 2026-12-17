@@ -15,7 +15,7 @@ export async function verifyTour(reportPath){
  require(Array.isArray(report.steps)&&report.steps.length>=1&&report.steps.length<=20,'TOUR_VERIFY_REPORT');
  const ids=new Set(),names=new Set(),verified=[];
  for(const step of report.steps){
-  require(step&&typeof step.stepId==='string'&&guid.test(step.stepId)&&!ids.has(step.stepId)&&['navigate','click','wait-visible'].includes(step.action)&&typeof step.clip==='string'&&clipPattern.test(step.clip)&&!names.has(step.clip.split('/')[1].toLowerCase())&&typeof step.sha256==='string'&&/^[a-f0-9]{64}$/.test(step.sha256)&&Number.isSafeInteger(step.frames)&&step.frames>=30&&step.frames<=450&&Number.isFinite(step.durationSeconds)&&Math.abs(step.durationSeconds-step.frames/30)<1e-6,'TOUR_VERIFY_STEP');
+  require(step&&typeof step.stepId==='string'&&guid.test(step.stepId)&&!ids.has(step.stepId)&&['navigate','click','wait-visible','fill-demo','submit-demo'].includes(step.action)&&typeof step.clip==='string'&&clipPattern.test(step.clip)&&!names.has(step.clip.split('/')[1].toLowerCase())&&typeof step.sha256==='string'&&/^[a-f0-9]{64}$/.test(step.sha256)&&Number.isSafeInteger(step.frames)&&step.frames>=30&&step.frames<=450&&Number.isFinite(step.durationSeconds)&&Math.abs(step.durationSeconds-step.frames/30)<1e-6,'TOUR_VERIFY_STEP');
   ids.add(step.stepId);names.add(step.clip.split('/')[1].toLowerCase());
   const [folder,name]=step.clip.split('/');const parent=join(root,folder),path=join(parent,name);
   require((await lstat(parent)).isDirectory()&&(await lstat(path)).isFile()&&await realpath(path)===path,'TOUR_VERIFY_PATH');
@@ -23,7 +23,7 @@ export async function verifyTour(reportPath){
   try{const before=await h.stat();size=before.size;require(size>0&&size<=50*1024*1024,'TOUR_VERIFY_SIZE');const digest=createHash('sha256');let total=0;for await(const chunk of h.createReadStream({autoClose:false})){total+=chunk.length;require(total<=50*1024*1024,'TOUR_VERIFY_SIZE');digest.update(chunk);}hash=digest.digest('hex');require(total===size&&hash===step.sha256,'TOUR_VERIFY_HASH');}finally{await h.close();}
   const {stdout}=await exec('ffprobe',['-v','error','-show_streams','-of','json',path],{timeout:15000,maxBuffer:1024*1024,windowsHide:true});
   const streams=JSON.parse(stdout).streams,v=streams?.[0];require(streams?.length===1&&v?.codec_type==='video'&&v.codec_name==='h264'&&v.width===1920&&v.height===1080&&v.avg_frame_rate==='30/1'&&Number(v.nb_frames)===step.frames&&Math.abs(Number(v.duration)-step.durationSeconds)<0.04,'TOUR_VERIFY_MEDIA');
-  verified.push({stepId:step.stepId,clip:step.clip,sha256:hash,bytes:size,frames:step.frames,durationSeconds:step.durationSeconds});
+  verified.push({stepId:step.stepId,action:step.action,clip:step.clip,sha256:hash,bytes:size,frames:step.frames,durationSeconds:step.durationSeconds});
  }
  return {version:1,status:'verified-for-manual-import',source:s,publicationApproved:false,humanFinalReviewRequired:true,steps:verified};
 }

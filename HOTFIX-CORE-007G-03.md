@@ -1,6 +1,0 @@
-# HOTFIX-CORE-007G-03
-Apply after HOTFIX-CORE-007G-02. Capture no longer forces CSS animation completion (which may dispatch transitionend and other application events). Main-frame navigation, closure, state changes, logical tab changes, session errors and URL changes still block capture; each now has a distinct allowlisted diagnostic persisted by the pilot adapter. The change does not establish which event caused the earlier failure. No automatic retries or new accounts.
-
-Windows: `npm test` (247 tests expected). Run `node scripts/test-capture-local.mjs` before any real pilot. This uses synthetic HTML through Playwright route fulfillment, no external requests, no account, no files written. The browser test requires installed Playwright/Chromium. It exercises the real screenshot and a main-frame reload with a stub session, not the full navigation policy. In the delivery environment Chromium refused both loopback and intercepted fixture navigation with ERR_BLOCKED_BY_ADMINISTRATOR; real-browser validation is pending on Windows.
-
-If the smoke test passes, only after confirming isolation and no prior account creation, start a new pilot job. Keep old blocked jobs. If it blocks, send capture-diagnostic.json; do not retry automatically. Existing protections and approval requirements remain; mask coverage and privacy still require human review.

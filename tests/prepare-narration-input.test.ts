@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,rm,readdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {draftCaptureFacts,prepareNarrationInput} from '../src/agent/prepare-narration-input.mjs';
+const source={workspaceId:randomUUID(),projectId:randomUUID(),scenarioId:randomUUID(),revision:1};
+const verified={status:'verified-for-manual-import',publicationApproved:false,source,steps:['navigate','click','wait-visible'].map(action=>({stepId:randomUUID(),action,sha256:'a'.repeat(64),clip:'clip.mp4',url:'https://private.example'}))};
+test('facts are bounded, bilingual and bound to source and hashes; no URLs copied',()=>{const f=draftCaptureFacts(verified);assert.deepEqual(f.source,source);assert.equal(f.scenes.length,3);assert.equal(f.scenes[1].stepId,verified.steps[1].stepId);assert.ok(!JSON.stringify(f).includes('private.example'));assert.throws(()=>draftCaptureFacts({...verified,publicationApproved:true}));assert.throws(()=>draftCaptureFacts({...verified,steps:[{...verified.steps[0],action:'submit'}]}));});
+test('prepares local inputs atomically and preserves operator edits',async()=>{const root=await mkdtemp(join(tmpdir(),'ivs-facts-'));try{const reportPath=join(root,'report.json'),voiceProfilePath=join(root,'profile.json'),runId=randomUUID();await writeFile(reportPath,'{}');await writeFile(voiceProfilePath,JSON.stringify({fr:{voice:'ff_siwis',speed:1},en:{voice:'af_heart',speed:1}}));const opts={root,runId,reportPath,voiceProfilePath,verified};const p=await prepareNarrationInput(opts);assert.equal(p.status,'prepared');const saved=JSON.parse(await readFile(p.inputPath,'utf8'));assert.equal(saved.factsPath,p.factsPath);await writeFile(saved.factsPath,'operator edit');const before=await readdir(root);const second=await prepareNarrationInput(opts);assert.equal(second.status,'existing');assert.equal(await readFile(saved.factsPath,'utf8'),'operator edit');assert.deepEqual(await readdir(root),before);await assert.rejects(prepareNarrationInput({...opts,runId:'../escape'}));}finally{await rm(root,{recursive:true,force:true});}});

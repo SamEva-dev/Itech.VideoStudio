@@ -36,7 +36,7 @@ export function createPrivacyCapture({session, approve, sink, extraMasks=[], onB
         // Sink must be trusted, local and atomic. No raw image or URL in reports.
         phase='sink'; await sink(Buffer.from(buffer),{index:frames+1}); frames++;
         return {index:frames,privacyReviewRequired:true};
-      } catch(e) { stage='blocked';epoch++; const safe=['CAPTURE_NOT_APPROVED','CAPTURE_INVALIDATED','CAPTURE_MAIN_FRAME_NAVIGATED','CAPTURE_PAGE_CLOSED','CAPTURE_STATE_CHANGED','CAPTURE_SESSION_INVALID','CAPTURE_TAB_CHANGED','CAPTURE_URL_CHANGED','CAPTURE_URL_UNSAFE','CAPTURE_PNG_INVALID']; try{onBlocked(safe.includes(e?.message)?e.message:invalidation??(phase==='screenshot'?'CAPTURE_SCREENSHOT_FAILED':'CAPTURE_BLOCKED'));}catch{} fail('CAPTURE_BLOCKED'); }
+      } catch(e) { stage='blocked';epoch++; const safe=['CAPTURE_NOT_APPROVED','CAPTURE_INVALIDATED','CAPTURE_MAIN_FRAME_NAVIGATED','CAPTURE_PAGE_CLOSED','CAPTURE_STATE_CHANGED','CAPTURE_SESSION_INVALID','CAPTURE_TAB_CHANGED','CAPTURE_URL_CHANGED','CAPTURE_URL_UNSAFE','CAPTURE_PNG_INVALID','CAPTURE_EMPTY','SEGMENT_FRAME_LIMIT','SEGMENT_BINDING_MISMATCH','SEGMENT_TAB_COUNT_CHANGED','SEGMENT_INVALIDATED','SEGMENT_CANCELLED','NAVIGATION_BLOCKED','SESSION_CLOSED','TAB_NOT_FOUND']; try{onBlocked(safe.includes(e?.message)?e.message:invalidation??(phase==='screenshot'?'CAPTURE_SCREENSHOT_FAILED':'CAPTURE_BLOCKED'));}catch{} fail('CAPTURE_BLOCKED'); }
       finally { if(buffer)buffer.fill(0); if(page&&invalidate){page.off('framenavigated',onNavigation);page.off('close',invalidate);} busy=false; }
     }
   });

@@ -9,18 +9,47 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const exec=promisify(execFile);
 const fail=code=>{throw Error(code)};
+export const segmentFailureCodes=Object.freeze(['SEGMENT_CONFIG_INVALID','SEGMENT_INVALIDATED','SEGMENT_BINDING_MISMATCH','SEGMENT_TAB_COUNT_CHANGED','SEGMENT_STABILITY_TIMEOUT','SEGMENT_CANCELLED','SEGMENT_NOT_APPROVED','SEGMENT_REVIEW_REJECTED','SEGMENT_CAPTURE_TOO_SLOW','SEGMENT_FRAME_LIMIT','SEGMENT_REVIEW_SETUP_FAILED','SEGMENT_REVIEW_DISPLAY_FAILED','SEGMENT_REVIEW_CONFIRMATION_FAILED','SEGMENT_REVIEW_FAILED','SEGMENT_WRITE_FAILED','SEGMENT_STORAGE_DENIED','SEGMENT_STORAGE_FULL','SEGMENT_STORAGE_PATH_INVALID','SEGMENT_CAPTURE_FAILED','SEGMENT_APPROVAL_FAILED','SEGMENT_ENCODE_DENIED','SEGMENT_ENCODE_FAILED','SEGMENT_ENCODE_INVALID','SEGMENT_FAILED','CAPTURE_BLOCKED','CAPTURE_NOT_APPROVED','CAPTURE_INVALIDATED','CAPTURE_MAIN_FRAME_NAVIGATED','CAPTURE_PAGE_CLOSED','CAPTURE_STATE_CHANGED','CAPTURE_SESSION_INVALID','CAPTURE_TAB_CHANGED','CAPTURE_URL_CHANGED','CAPTURE_URL_UNSAFE','CAPTURE_PNG_INVALID','CAPTURE_SCREENSHOT_FAILED','CAPTURE_EMPTY','NAVIGATION_BLOCKED','SESSION_CLOSED','TAB_NOT_FOUND','TOUR_UNEXPECTED_PAGE','TOUR_CANCELLED']);
+const safeCodes=new Set(segmentFailureCodes);
+function segmentError(e,phase){
+ if(safeCodes.has(e?.message))return e.message;
+ if(phase==='write'){if(['EACCES','EPERM','EROFS'].includes(e?.code))return 'SEGMENT_STORAGE_DENIED';if(['ENOSPC','EDQUOT'].includes(e?.code))return 'SEGMENT_STORAGE_FULL';if(['ENOENT','ENOTDIR','ENAMETOOLONG'].includes(e?.code))return 'SEGMENT_STORAGE_PATH_INVALID';return 'SEGMENT_WRITE_FAILED';}
+ return {approval:'SEGMENT_APPROVAL_FAILED',capture:'SEGMENT_CAPTURE_FAILED',review:'SEGMENT_REVIEW_FAILED'}[phase]??'SEGMENT_FAILED';
+}
 const png=b=>Buffer.isBuffer(b)&&b.length>=24&&b.subarray(0,8).toString('hex')==='89504e470d0a1a0a';
-export async function captureSegment({session,stage,approve,review,extraMasks=[],seconds=3,fps=5,signal,outputRoot='output/core/segments'}={}) {
+export async function captureSegment({session,stage,approve,review,extraMasks=[],seconds=3,fps=5,signal,expectedUrl,expectedTab,outputRoot='output/core/segments'}={}) {
  if(!['public','demo-content'].includes(stage)||typeof approve!=='function'||typeof review!=='function'||!Number.isInteger(seconds)||seconds<1||seconds>15||![1,2,3,5,6,10].includes(fps))fail('SEGMENT_CONFIG_INVALID');
  const tab=session.activeId(),page=session.page(tab),url=page.url();
- let invalid=false,reason='SEGMENT_INVALIDATED',bytes=0,dir,guard;const frames=[];
- const invalidate=()=>{invalid=true;};
- const nav=frame=>{if(!frame||typeof page.mainFrame!=='function'||frame===page.mainFrame())invalidate();};
- const check=()=>{if(signal?.aborted)fail('SEGMENT_CANCELLED');if(invalid||page.isClosed()||session.activeId()!==tab||page.url()!==url)fail('SEGMENT_INVALIDATED');session.list();};
+ let invalidation,reason='SEGMENT_INVALIDATED',bytes=0,dir,guard,phase='stabilize',lastNavigation=performance.now();const frames=[];
+ const invalidate=()=>{invalidation??='CAPTURE_PAGE_CLOSED';};
+ const nav=frame=>{
+  if(frame&&typeof page.mainFrame==='function'&&frame!==page.mainFrame())return;
+  // Before approval, a known main frame reload at the exact URL resets the quiet window.
+  // After approval starts, even a same-URL reload invalidates all approved frames.
+  if(phase==='stabilize'&&expectedUrl!==undefined&&frame&&typeof page.mainFrame==='function'&&page.url()===url){lastNavigation=performance.now();return;}
+  invalidation??=page.url()===url?'CAPTURE_MAIN_FRAME_NAVIGATED':'CAPTURE_URL_CHANGED';
+ };
+ const check=()=>{
+  if(signal?.aborted)fail('SEGMENT_CANCELLED');
+  if(page.isClosed())fail('CAPTURE_PAGE_CLOSED');
+  if(invalidation)fail(invalidation);
+  if(session.activeId()!==tab)fail('CAPTURE_TAB_CHANGED');
+  if(page.url()!==url)fail('CAPTURE_URL_CHANGED');
+  const tabs=session.list();
+  if(expectedUrl!==undefined){if(url!==expectedUrl||tab!==expectedTab)fail('SEGMENT_BINDING_MISMATCH');if(tabs.length!==1)fail('SEGMENT_TAB_COUNT_CHANGED');}
+ };
  page.on('framenavigated',nav);page.on('close',invalidate);
  try{
- check();if(await approve('reviewed-public-segment')!==true)fail('SEGMENT_NOT_APPROVED');check();
- guard=createPrivacyCapture({session,extraMasks,approve:()=>{check();return true;},onBlocked:r=>{reason=r;},sink:async b=>{try{check();if(!png(b)||bytes+b.length>96*1024*1024)fail('SEGMENT_FRAME_LIMIT');bytes+=b.length;frames.push(Buffer.from(b));}finally{b.fill(0);}}});guard.setStage(stage);
+ check();
+ if(expectedUrl!==undefined){
+  const deadline=performance.now()+10000;
+  while(performance.now()-lastNavigation<1500){
+   if(performance.now()>=deadline)fail('SEGMENT_STABILITY_TIMEOUT');
+   await delay(50,undefined,{signal});check();
+  }
+ }
+ phase='approval';check();if(await approve('reviewed-public-segment')!==true)fail('SEGMENT_NOT_APPROVED');check();
+ phase='capture';guard=createPrivacyCapture({session,extraMasks,approve:()=>{check();return true;},onBlocked:r=>{reason=r;},sink:async b=>{try{check();if(!png(b)||bytes+b.length>96*1024*1024)fail('SEGMENT_FRAME_LIMIT');bytes+=b.length;frames.push(Buffer.from(b));}finally{b.fill(0);}}});guard.setStage(stage);
  const start=performance.now(),period=1000/fps,count=seconds*fps;
  const timestamps=[];
  for(let i=0;i<count;i++){
@@ -28,18 +57,18 @@ export async function captureSegment({session,stage,approve,review,extraMasks=[]
   // Refuse to silently compress time when screenshot throughput cannot keep up.
   if(performance.now()-start-i*period>period)fail('SEGMENT_CAPTURE_TOO_SLOW');
   timestamps.push(Math.round(performance.now()-start));
-  try{await guard.capture();}catch{fail(reason);}check();
+  try{await guard.capture();}catch{check();fail(reason);}check();
  }
  if(performance.now()-start>seconds*1000+period)fail('SEGMENT_CAPTURE_TOO_SLOW');
  // Review callback is trusted local code. Copies are wiped afterwards.
- const copies=frames.map(b=>Buffer.from(b));let accepted;
+ phase='review';const copies=frames.map(b=>Buffer.from(b));let accepted;
  try{accepted=await review(copies);}finally{copies.forEach(b=>b.fill(0));}
  check();if(accepted!==true)fail('SEGMENT_REVIEW_REJECTED');
- await mkdir(outputRoot,{recursive:true});dir=join(await realpath(outputRoot),randomUUID());await mkdir(dir);
+ phase='write';await mkdir(outputRoot,{recursive:true});dir=join(await realpath(outputRoot),randomUUID());await mkdir(dir);
  for(let i=0;i<frames.length;i++){check();await writeFile(join(dir,`frame-${String(i).padStart(4,'0')}.png`),frames[i],{flag:'wx',mode:0o600});}
  check();const report={version:1,status:'sampled-segment-reviewed',fps,frames:frames.length,durationSeconds:frames.length/fps,timestampsMs:timestamps,privacyReviewed:true,publicationApproved:false};
  await writeFile(join(dir,'report.json'),JSON.stringify(report,null,2),{flag:'wx'});check();return {dir,...report};
- }catch(e){if(dir)await rm(dir,{recursive:true,force:true});const code=signal?.aborted?'SEGMENT_CANCELLED':e?.message;fail(typeof code==='string'&&/^(SEGMENT_(INVALIDATED|CANCELLED|NOT_APPROVED|REVIEW_REJECTED|CAPTURE_TOO_SLOW|FRAME_LIMIT)|CAPTURE_[A-Z_]+)$/.test(code)?code:'SEGMENT_FAILED');}
+ }catch(e){if(dir)await rm(dir,{recursive:true,force:true});fail(signal?.aborted?'SEGMENT_CANCELLED':segmentError(e,phase));}
  finally{guard?.close();frames.forEach(b=>b.fill(0));page.off('framenavigated',nav);page.off('close',invalidate);}
 }
 // Only reviewed frames from the caller's trusted local segment. Output is silent.

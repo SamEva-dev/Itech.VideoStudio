@@ -4,6 +4,9 @@ $root = Join-Path $env:LOCALAPPDATA 'Itech.VideoStudio\Agent'
 $engine = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $node = if ($NodePath) { (Resolve-Path -LiteralPath $NodePath).Path } else { (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source }
 $config = Get-Content -LiteralPath (Join-Path $root 'config.json') -Raw | ConvertFrom-Json
+$env:IVS_OLLAMA_URL=$config.ollama
+& $node (Join-Path $engine 'scripts\preflight.mjs') --agent
+if ($LASTEXITCODE -ne 0) { throw 'Preflight failed. Run npm run preflight or npm run setup from the engine directory.' }
 $key = ConvertTo-SecureString $config.protectedKey
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($key)
 try {

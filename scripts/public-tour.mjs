@@ -8,5 +8,5 @@ try{
  const fromScenario=process.argv[2]==='--scenario';
  const raw=JSON.parse((await readFile(process.argv[fromScenario?3:2],'utf8')).replace(/^\uFEFF/,''));
  const {profile,source}=fromScenario?scenarioTour(raw):{profile:validatePublicTour(raw),source:undefined};
- const result=await interactiveTour({profile,source,signal:controller.signal});console.log(JSON.stringify(result,null,2));
+ const result=await interactiveTour({profile,source,signal:controller.signal,onFailure:d=>console.error(`Capture : ${d.code}; étape ${d.step}; phase ${d.phase}`)});console.log(JSON.stringify(result,null,2));
 }catch(e){console.error(/^TOUR_[A-Z_]+$|^SEGMENT_[A-Z_]+$|^CAPTURE_[A-Z_]+$/.test(e?.message??'')?e.message:'TOUR_FAILED');process.exitCode=1;}finally{process.off('SIGINT',stop);}

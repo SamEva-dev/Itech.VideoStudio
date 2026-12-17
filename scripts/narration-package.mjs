@@ -1,0 +1,5 @@
+import {readFile,lstat} from 'node:fs/promises';
+import {createInterface} from 'node:readline/promises';
+import {runReviewedNarration} from '../src/core/narration-package.mjs';
+async function load(path){const st=await lstat(path);if(!st.isFile()||st.size>128*1024)throw Error('INPUT_SIZE');return JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));}
+try{const [reportPath,factsPath,model,profilePath,style='tutorial',...rest]=process.argv.slice(2);if(!reportPath||!factsPath||!model||!profilePath||rest.length||!process.stdin.isTTY||!process.stdout.isTTY)throw Error('USAGE');const rl=createInterface({input:process.stdin,output:process.stdout});try{console.log(JSON.stringify(await runReviewedNarration({reportPath,facts:await load(factsPath),model,profile:await load(profilePath),style,approve:async(stage,scenes)=>{console.log(stage,JSON.stringify(scenes,null,2));return (await rl.question('Confirmer la revue et la confidentialité (OUI) : '))==='OUI';}}),null,2));}finally{rl.close();}}catch{console.error('NARRATION_PACKAGE_FAILED');process.exitCode=1;}

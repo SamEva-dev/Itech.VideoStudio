@@ -7,7 +7,7 @@
     "node": ">=22.16.0"
   },
   "scripts": {
-    "doctor": "node --experimental-strip-types src/cli.ts doctor",
+    "doctor": "node scripts/preflight.mjs",
     "config:check": "node --experimental-strip-types src/cli.ts config:check",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "agent:inventory": "node --experimental-strip-types src/ollama/agent-inventory.ts",
@@ -17,7 +17,15 @@
     "capture:tour": "node scripts/public-tour.mjs",
     "capture:verify": "node scripts/verify-tour.mjs",
     "narration:capture": "node --experimental-strip-types scripts/capture-narration.mjs",
-    "narration:voice": "node --experimental-strip-types scripts/capture-voice.mjs"
+    "narration:voice": "node --experimental-strip-types scripts/capture-voice.mjs",
+    "narration:regenerate": "node --experimental-strip-types scripts/regenerate-narration.mjs",
+    "narration:package": "node --experimental-strip-types scripts/narration-package.mjs",
+    "narration:verify": "node --experimental-strip-types scripts/verify-narration-package.mjs",
+    "render:package": "node --experimental-strip-types scripts/render-package.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "setup": "node scripts/preflight.mjs --install",
+    "pretest": "node scripts/preflight.mjs --sources",
+    "preagent:run": "node scripts/preflight.mjs --agent"
   },
   "dependencies": {
     "kokoro-js": "1.2.1",

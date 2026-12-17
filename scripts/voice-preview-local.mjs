@@ -1,0 +1,9 @@
+import {readFile,lstat,mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {batchBackend} from '../src/audio/voices.mjs';
+import {inspectWav} from '../src/audio/kokoro.mjs';
+const catalog={fr:['ff_siwis'],en:['af_heart','am_michael']};
+export function validateRequest(r){if(r?.version!==1||!Object.hasOwn(catalog,r.language)||!catalog[r.language].includes(r.voice)||typeof r.speed!=='number'||!Number.isFinite(r.speed)||r.speed<.8||r.speed>1.2||typeof r.text!=='string'||!r.text.trim()||r.text.length>5000||Object.keys(r).sort().join(',')!=='language,speed,text,version,voice')throw Error('VOICE_PREVIEW_INVALID');return r;}
+export async function generatePreview(request,{root='output/voice-previews',backend=batchBackend,probe=inspectWav}={}){const r=validateRequest(request);root=resolve(root);await mkdir(root,{recursive:true});const dir=await mkdtemp(join(root,'preview-'));const output=join(dir,`${r.voice}.wav`);try{await backend([{lang:r.language,voice:r.voice,speed:r.speed,text:r.text,output}]);const p=await probe(output);const file=await lstat(output);if(!file.isFile()||file.size<44||file.size>50*1024*1024||p.codec!=='pcm_s16le'||p.channels!==1||p.sampleRate!==24000||!Number.isFinite(p.durationSeconds)||p.durationSeconds<=0)throw Error('VOICE_PREVIEW_INVALID_AUDIO');return output;}catch(e){await rm(dir,{recursive:true,force:true});throw e;}}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){try{if(process.argv.length!==3)throw Error('USAGE');const p=process.argv[2],s=await lstat(p);if(!s.isFile()||s.size>64*1024)throw Error('INPUT');console.log(await generatePreview(JSON.parse((await readFile(p,'utf8')).replace(/^\uFEFF/,''))));}catch{console.error('VOICE_PREVIEW_FAILED — vérifier le JSON, Kokoro Python et FFprobe.');process.exitCode=1;}}
