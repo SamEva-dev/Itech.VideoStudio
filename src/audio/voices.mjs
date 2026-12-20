@@ -5,9 +5,11 @@ import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {samples,inspectWav,MODEL} from './kokoro.mjs';
 const catalog={fr:['ff_siwis'],en:['af_heart','am_michael']};
+// Local pronunciation aliases only: bounded whole words, not arbitrary scripts or commands.
+const validPronunciations=p=>p===undefined||p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length<=32&&Object.entries(p).every(([word,spoken])=>/^[\p{L}\p{N}][\p{L}\p{N}-]{0,31}$/u.test(word)&&typeof spoken==='string'&&spoken.length<=80&&/^[\p{L}\p{N}]+(?:[ '’-][\p{L}\p{N}]+)*$/u.test(spoken));
 export function validateProfile(p){
  if(!p||Object.keys(p).sort().join(',')!=='en,fr')throw Error('Profil FR/EN obligatoire');
- for(const lang of ['fr','en']){const v=p[lang];if(!v||!catalog[lang].includes(v.voice)||typeof v.speed!=='number'||!Number.isFinite(v.speed)||v.speed<0.8||v.speed>1.2)throw Error(`Profil invalide: ${lang}`);}
+ for(const lang of ['fr','en']){const v=p[lang];if(!v||!catalog[lang].includes(v.voice)||typeof v.speed!=='number'||!Number.isFinite(v.speed)||v.speed<0.8||v.speed>1.2||(v.pauseMs!==undefined&&(!Number.isInteger(v.pauseMs)||v.pauseMs<0||v.pauseMs>1000))||!validPronunciations(v.pronunciations))throw Error(`Profil invalide: ${lang}`);}
  return p;
 }
 export function batchBackend(jobs){

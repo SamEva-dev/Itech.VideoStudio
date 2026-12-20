@@ -168,7 +168,7 @@ test('literal visibility admits read-only form buttons and rechecks them without
    tagName:opts.tag??'BUTTON',innerText:label,isConnected:true,disabled:!!opts.disabled,parentElement:null,opacity:opts.opacity,
    getClientRects:()=>[{}],getAttribute:(key:string)=>key==='aria-disabled'&&opts.ariaDisabled?'true':null,
    closest:(selector:string)=>selector==='form'?opts.form?{}:null:opts.private?{}:null,
-   matches:(selector:string)=>selector===':disabled'&&!!opts.disabled
+   querySelector:()=>null,matches:(selector:string)=>selector===':disabled'&&!!opts.disabled
   });
   const button=make('Continuer',{form:true,disabled:true});
   assert.equal(inspectCandidate(button),null);

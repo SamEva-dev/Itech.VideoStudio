@@ -94,3 +94,56 @@ test('real WAV levels are adjusted independently and silent narration stays sile
   assert.match(await readFile(join(result.dir,l.srt),'utf8'),/Bienvenue à la démonstration/);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('brand bars choose contrasting text, reserve logo space and bound long text in vertical format',async()=>{
+ const {brandBarLayout}=await import('../src/core/scene-render.mjs');
+ const brand={name:'N'.repeat(60),cta:'A'.repeat(100),website:'B'.repeat(100),secondary:'#ffffff',position:'bottom-left',chapters:true};
+ const layout=brandBarLayout(brand,1080,true,'fr',0);
+ assert.equal(layout.color,'black');assert.equal(layout.head.x,16);assert.equal(layout.foot.x,160);
+ assert.ok(layout.foot.text.split('\n').length<=3);assert.equal(layout.foot.text.replaceAll('\n',''),'A'.repeat(100)+' · '+'B'.repeat(100));
+ assert.equal(brandBarLayout({...brand,secondary:'#101010',position:'top-left'},1080,true,'en',0).color,'white');
+});
+
+test('real vertical branded MP4 keeps logo in top margin rather than covering source pixels',{timeout:60000},async()=>{
+ const {mkdtemp,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {execFileSync}=await import('node:child_process');
+ const ff=(args:string[])=>execFileSync('ffmpeg',['-v','error',...args],{timeout:30000});
+ const root=await mkdtemp(join(tmpdir(),'ivs-brand-s06-'));
+ try{
+  ff(['-f','lavfi','-i','color=blue:s=320x180:r=30:d=1','-c:v','libx264','-threads','2',join(root,'clip.mp4')]);
+  ff(['-f','lavfi','-i','color=red:s=64x64','-frames:v','1','-threads','1',join(root,'logo.png')]);
+  const m={version:1,id:'brand',optionalNarration:true,languages:['fr'],publicationApproved:false,privacyReviewed:true,scenes:[{id:'one',kind:'clip',video:'clip.mp4',audio:{fr:null,en:null},narration:{fr:'',en:''},subtitles:{fr:'',en:''},brand:{name:'Démo générique',cta:'Découvrir',website:'example.test',primary:'#005599',secondary:'#ffffff',position:'top-right',chapters:true,logo:'logo.png'}}]};
+  const r=await renderScenes({manifest:m,inputRoot:root,outputRoot:root,format:'9:16',approve:()=>true});
+  const file=join(r.dir,r.languages.fr.file);
+  const pixel=(x:number,y:number)=>ff(['-i',file,'-frames:v','1','-vf','crop=2:2:'+x+':'+y+',format=rgb24','-an','-f','rawvideo','-threads','1','pipe:1']);
+  const logo=pixel(1030,36);assert.ok(logo[0]>180&&logo[1]<70&&logo[2]<70);
+  const app=pixel(540,960);assert.ok(app[2]>180&&app[0]<70);
+  const oldLogo=pixel(1030,120);assert.ok(!(oldLogo[0]>180&&oldLogo[1]<70&&oldLogo[2]<70),'no red logo outside the top bar');
+  assert.equal(r.languages.fr.frames,30);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('spoken blocks produce separate subtitle cues and respect bounded input',async()=>{
+ const {validSpokenText}=await import('../src/core/spoken-text.mjs');
+ const p=planScene(2,3,30);
+ assert.deepEqual(sceneCues('Premier bloc.\r\n\r\nSecond bloc.',p).map(c=>c.text),['Premier bloc.','Second bloc.']);
+ assert.equal(sceneCues('Premier bloc.\nSecond bloc.',p).at(-1)?.end,4000);
+ for(const bad of ['a\rb','a\tb','a\u0085b','<b>','a'.repeat(43),Array(9).fill('a').join('\n')])assert.equal(validSpokenText(bad),false);
+});
+
+test('real private export preserves multiple spoken blocks and extends to measured voice',{timeout:60000},async()=>{
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {execFileSync}=await import('node:child_process');
+ const ff=(args:string[])=>execFileSync('ffmpeg',['-v','error',...args],{timeout:30000});
+ const root=await mkdtemp(join(tmpdir(),'ivs-blocks-'));
+ try{
+  ff(['-f','lavfi','-i','color=blue:s=320x180:r=30:d=1','-c:v','libx264','-threads','2',join(root,'clip.mp4')]);
+  ff(['-f','lavfi','-i','sine=frequency=440:sample_rate=24000','-t','2','-c:a','pcm_s16le',join(root,'fr.wav')]);
+  const spoken='Premier bloc.\nSecond bloc.';
+  const m={version:1,id:'blocks',publicationApproved:false,privacyReviewed:true,optionalNarration:true,languages:['fr'],scenes:[{id:'one',kind:'clip',video:'clip.mp4',audio:{fr:'fr.wav',en:null},narration:{fr:spoken,en:''},subtitles:{fr:spoken,en:''}}]};
+  const result=await renderScenes({manifest:m,inputRoot:root,outputRoot:root,approve:()=>true});
+  const l=result.languages.fr;assert.equal(l.frames,72);assert.equal(l.cueCount,2);assert.equal(l.quality.subtitleRoundTrip,'matched');
+  const srt=await readFile(join(result.dir,l.srt),'utf8');assert.match(srt,/Premier bloc\./);assert.match(srt,/Second bloc\./);assert.match(srt,/00:00:02,000/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

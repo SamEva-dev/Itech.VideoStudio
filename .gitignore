@@ -84,6 +84,7 @@ __pycache__/
 !/config/voices/
 /config/voices/*
 !/config/voices/pedagora.json
+!/config/voices/default.json
 !/config/pilots/
 /config/pilots/*
 !/config/pilots/pedagora.template.json
@@ -92,6 +93,7 @@ __pycache__/
 !/config/recipe/pedagora-catalog.json
 !/config/recipe/pedagora-classification.json
 !/examples/core/assets/demo-logo.png
+!/src/agent/protected-context.png
 .qpanda/
 CORE-*.md
 VIDEO-*.md

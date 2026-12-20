@@ -1,3 +1,4 @@
+import {validSpokenText,subtitleGroups} from './spoken-text.mjs';
 // Generic offline renderer. Inputs must be reviewed, local, and free of secrets.
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -11,10 +12,31 @@ const exec=promisify(execFile), opts={windowsHide:true,timeout:600000,maxBuffer:
 const langs=['fr','en'];
 const formats={'16:9':[1920,1080],'9:16':[1080,1920],'1:1':[1080,1080]};
 const slug=x=>typeof x==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9-]{0,63}$/.test(x);
-const textOk=x=>typeof x==='string'&&x.trim()&&x.length<=350&&!/[\x00-\x1f<>]/.test(x)&&x.split(/\s+/).every(w=>w.length<=42);
+const textOk=validSpokenText;
 const optionalText=x=>x===''||textOk(x);
 const fileOk=(x,ext)=>typeof x==='string'&&x.split('/').every(s=>/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)?$/.test(s))&&x.endsWith(ext);
 const fail=()=>{throw Error('GENERIC_SCENE_INPUT_INVALID');};
+// Keep branding entirely in reserved bars; choose readable foreground based on
+// relative luminance and wrap without dropping customer-provided text.
+export function brandBarLayout(b,width,hasLogo,lang,index){
+ const left=b.position.endsWith('left'),top=b.position.startsWith('top');
+ const light=b.secondary.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+ const luminance=light[0]*.2126+light[1]*.7152+light[2]*.0722,color=luminance>.179?'black':'white';
+ const area=header=>{
+  const reserve=hasLogo&&header===top?144:0;
+  return {x:16+(left?reserve:0),available:width-32-reserve};
+ };
+ const fit=(value,header,maxFont,maxLines)=>{
+  const {x,available}=area(header),chars=Array.from(value);
+  let font=maxFont,capacity;
+  do{capacity=Math.max(1,Math.floor(available/(font*1.25)));if(Math.ceil(chars.length/capacity)<=maxLines)break;font--;}while(font>8);
+  const lines=[];while(chars.length){let n=Math.min(capacity,chars.length);if(n<chars.length){const space=chars.slice(0,n).lastIndexOf(' ');if(space>n/2)n=space+1;}lines.push(chars.splice(0,n).join('').trimEnd());}
+  // Hard-wrap if word wrapping would overflow the bar.
+  const text=lines.length<=maxLines?lines.join('\n'):Array.from(value).reduce((a,c,i)=>a+(i&&i%capacity===0?'\n':'')+c,'');
+  return {x,font,text};
+ };
+ return {color,head:fit(b.name+(b.chapters?' — '+(lang==='fr'?'Étape':'Step')+' '+(index+1):''),true,25,2),foot:fit([b.cta,b.website].filter(Boolean).join(' · '),false,18,3)};
+}
 const brandText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
 export function validateSceneBrand(b){
  if(!b||!brandText(b.name,60)||!b.name.trim()||!brandText(b.cta,100)||!brandText(b.website,100)||![b.primary,b.secondary].every(x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x))||!['top-left','top-right','bottom-left','bottom-right'].includes(b.position)||typeof b.chapters!=='boolean'||(b.logo!==null&&!fileOk(b.logo,'.png')&&!fileOk(b.logo,'.jpg')))fail();return b;
@@ -24,14 +46,14 @@ export function validateManifest(m){
  if(m?.languages!==undefined&&(!m.optionalNarration||!Array.isArray(m.languages)||m.languages.length<1||m.languages.length>2||new Set(m.languages).size!==m.languages.length||!m.languages.every(l=>langs.includes(l))))fail();
  if(m?.version!==1||(m.optionalNarration!==undefined&&m.optionalNarration!==true)||!slug(m.id)||m.publicationApproved!==false||m.privacyReviewed!==true||!Array.isArray(m.scenes)||m.scenes.length<1||m.scenes.length>50)fail();
  for(const k of ['intro','outro','music'])if(m[k]!==undefined&&!fileOk(m[k],k==='music'?'.wav':'.mp4'))fail();
- const seen=new Set();for(const s of m.scenes){if(!slug(s.id)||seen.has(s.id)||!['clip','card'].includes(s.kind)|| (s.kind==='clip'?!fileOk(s.video,'.mp4'):s.video!==null))fail();if(s.duration!==undefined&&(!Number.isInteger(s.duration)||s.duration<1||s.duration>300)||s.zoom!==undefined&&(!Number.isInteger(s.zoom)||s.zoom<100||s.zoom>200)||s.transition!==undefined&&!['cut','fade'].includes(s.transition)||s.subtitles!==undefined&&!langs.every(l=>(m.optionalNarration?optionalText:textOk)(s.subtitles?.[l])))fail();if(m.optionalNarration&&s.subtitles===undefined)fail();if(s.brand!==undefined)validateSceneBrand(s.brand);if(s.highlight!==undefined)validateHighlight(s.highlight);if(s.focus!==undefined&&(!m.optionalNarration||s.kind!=='clip'||s.highlight!==undefined||(s.zoom??100)!==100||!validCue(s.focus,s.duration)))fail();seen.add(s.id);for(const l of langs){if(!(m.optionalNarration&&s.audio?.[l]===null)&&!fileOk(s.audio?.[l],'.wav')||!(m.optionalNarration?optionalText:textOk)(s.narration?.[l]))fail();if(s.kind==='card'&&(!textOk(s.title?.[l])||s.title[l].length>70))fail();}}return m;
+ const seen=new Set();for(const s of m.scenes){if(!slug(s.id)||seen.has(s.id)||!['clip','card'].includes(s.kind)|| (s.kind==='clip'?!fileOk(s.video,'.mp4'):s.video!==null))fail();if(s.duration!==undefined&&(!Number.isInteger(s.duration)||s.duration<1||s.duration>300)||s.zoom!==undefined&&(!Number.isInteger(s.zoom)||s.zoom<100||s.zoom>200)||s.transition!==undefined&&!['cut','fade'].includes(s.transition)||s.subtitles!==undefined&&!langs.every(l=>(m.optionalNarration?optionalText:textOk)(s.subtitles?.[l])))fail();if(m.optionalNarration&&s.subtitles===undefined)fail();if(s.brand!==undefined)validateSceneBrand(s.brand);if(s.highlight!==undefined)validateHighlight(s.highlight);if(s.focus!==undefined&&(!m.optionalNarration||s.kind!=='clip'||s.highlight!==undefined||(s.zoom??100)!==100||!validCue(s.focus,s.duration)))fail();seen.add(s.id);for(const l of langs){if(!(m.optionalNarration&&s.audio?.[l]===null)&&!fileOk(s.audio?.[l],'.wav')||!(m.optionalNarration?optionalText:textOk)(s.narration?.[l]))fail();if(s.kind==='card'&&(!textOk(s.title?.[l])||s.title[l].length>70||/[\r\n]/.test(s.title[l])))fail();}}return m;
 }
 export function planScene(videoSeconds,audioSeconds,startFrame=0){if(!Number.isFinite(videoSeconds)||videoSeconds<0||videoSeconds>300||!Number.isFinite(audioSeconds)||audioSeconds<=0||audioSeconds>299||!Number.isSafeInteger(startFrame)||startFrame<0)fail();const frames=Math.ceil(Math.max(videoSeconds,audioSeconds+.4)*30-1e-8);return {startFrame,frames,duration:frames/30,audioSeconds,videoSeconds};}
 function planVisual(videoSeconds, startFrame=0){
  if(!Number.isFinite(videoSeconds)||videoSeconds<=0||videoSeconds>300||!Number.isSafeInteger(startFrame)||startFrame<0)fail();
  const frames=Math.ceil(videoSeconds*30-1e-8);return {startFrame,frames,duration:frames/30,videoSeconds,audioSeconds:0};
 }
-export function sceneCues(text,p){if(!textOk(text))fail();const lines=[];let line='';for(const w of text.trim().split(/\s+/)){if(line&&line.length+w.length+1>42){lines.push(line);line='';}line+=(line?' ':'')+w;}if(line)lines.push(line);const groups=[];for(let i=0;i<lines.length;i+=2)groups.push(lines.slice(i,i+2).join('\n'));const start=Math.round(p.startFrame*1000/30),end=Math.floor(start+p.audioSeconds*1000),weight=groups.reduce((n,g)=>n+g.length,0);let used=0,prev=start;return groups.map(g=>{used+=g.length;const next=start+Math.round((end-start)*used/weight);if(next<=prev)fail();const c={start:prev,end:next,text:g};prev=next;return c;});}
+export function sceneCues(text,p){if(!textOk(text))fail();const groups=subtitleGroups(text);const start=Math.round(p.startFrame*1000/30),end=Math.floor(start+p.audioSeconds*1000),weight=groups.reduce((n,g)=>n+g.length,0);let used=0,prev=start;return groups.map(g=>{used+=g.length;const next=start+Math.round((end-start)*used/weight);if(next<=prev)fail();const c={start:prev,end:next,text:g};prev=next;return c;});}
 // Conservative constant gain: preserve timing and dynamics, do not amplify silence,
  // noise floors or unmeasurable short takes. Headroom is measured before AAC encoding.
  export function narrationGain(measured){
@@ -85,11 +107,12 @@ export async function renderScenes({manifest,inputRoot,outputRoot='output/core/g
  if((s.zoom??100)>100){const cw=Math.floor(width*100/s.zoom/2)*2,ch=Math.floor(height*100/s.zoom/2)*2;vf+=`,crop=${cw}:${ch},scale=${width}:${height}`;}
  if(s.highlight){const h=s.highlight;vf+=`,drawbox=x=iw*${h.x}/100:y=ih*${h.y}/100:w=iw*${h.width}/100:h=ih*${h.height}/100:color=0xFFCC00:t=8`;}
  vf+=`,tpad=stop_mode=clone:stop_duration=${p.duration},trim=end_frame=${p.frames},setpts=PTS-STARTPTS`;if(s.transition==='fade'){const f=Math.min(.25,p.duration/4);vf+=`,fade=t=in:st=0:d=${f},fade=t=out:st=${p.duration-f}:d=${f}`;}if(s.brand){const b=s.brand,bg='0x'+b.secondary.slice(1),accent='0x'+b.primary.slice(1),prefix=`brand-${l}-${i}`;
- const head=b.name+(b.chapters?` — ${l==='fr'?'Étape':'Step'} ${i+1}`:'');await writeFile(join(dir,prefix+'-head.txt'),head);await writeFile(join(dir,prefix+'-foot.txt'),[b.cta,b.website].filter(Boolean).join(' · '));
+ const layout=brandBarLayout(b,width,!!logo,l,i);
+ await writeFile(join(dir,prefix+'-head.txt'),layout.head.text);await writeFile(join(dir,prefix+'-foot.txt'),layout.foot.text);
  // Reserve top/bottom margins instead of obscuring the captured UI.
- vf+=`,scale=${width}:${height-160}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=${bg},drawbox=x=0:y=0:w=iw:h=80:color=${bg}:t=fill,drawbox=x=0:y=76:w=iw:h=4:color=${accent}:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=${bg}:t=fill,drawtext=fontfile=font.ttf:textfile=${prefix}-head.txt:expansion=none:fontcolor=white:fontsize=24:x=16:y=24,drawtext=fontfile=font.ttf:textfile=${prefix}-foot.txt:expansion=none:fontcolor=white:fontsize=18:x=16:y=h-45`;
+ vf+=`,scale=${width}:${height-160}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=${bg},drawbox=x=0:y=0:w=iw:h=80:color=${bg}:t=fill,drawbox=x=0:y=76:w=iw:h=4:color=${accent}:t=fill,drawbox=x=0:y=ih-80:w=iw:h=80:color=${bg}:t=fill,drawtext=fontfile=font.ttf:textfile=${prefix}-head.txt:expansion=none:fontcolor=${layout.color}:fontsize=${layout.head.font}:x=${layout.head.x}:y=(76-th)/2,drawtext=fontfile=font.ttf:textfile=${prefix}-foot.txt:expansion=none:fontcolor=${layout.color}:fontsize=${layout.foot.font}:x=${layout.foot.x}:y=h-80+(80-th)/2`;
  }
- if(logo){const pos=s.brand.position,x=pos.endsWith('left')?'16':'W-w-16',y=pos.startsWith('top')?'96':'H-h-96';args.push('-i',logo,'-filter_complex_threads','2','-filter_complex',`[0:v]${vf}[base];[1:v]scale=120:80:force_original_aspect_ratio=decrease[mark];[base][mark]overlay=${x}:${y}:eof_action=repeat[v]`,'-map','[v]');}else args.push('-map','0:v:0','-vf',vf);
+ if(logo){const pos=s.brand.position,x=pos.endsWith('left')?'16':'W-w-16',y=pos.startsWith('top')?'(76-h)/2':'H-80+(80-h)/2';args.push('-i',logo,'-filter_complex_threads','2','-filter_complex',`[0:v]${vf}[base];[1:v]scale=120:60:force_original_aspect_ratio=decrease[mark];[base][mark]overlay=${x}:${y}:eof_action=repeat[v]`,'-map','[v]');}else args.push('-map','0:v:0','-vf',vf);
  args.push('-an','-frames:v' ,String(p.frames),'-map_metadata','-1','-map_chapters','-1','-c:v','libx264','-threads','4','-preset','veryfast','-pix_fmt','yuv420p','-video_track_timescale','90000',out);await exec('ffmpeg',args,{...runOpts,cwd:dir});if(reusable!==null)videoEncodes.set(reusable,name);}
  const voice=`${l}-${i}.wav`;await exec('ffmpeg',['-nostdin','-n','-v','error',...(audio[l]?['-protocol_whitelist','file,pipe','-i',audio[l].path,'-map','0:a:0','-vn','-af',`aresample=48000,volume=${audio[l].level.gainDb}dB,apad,atrim=end_sample=${p.frames*1600}`]:['-f','lavfi','-i','anullsrc=r=48000:cl=mono','-af',`atrim=end_sample=${p.frames*1600}`]),'-ar','48000','-ac','1','-c:a','pcm_s16le',join(dir,voice)],runOpts);clips.push(name);voices.push(voice);durations.push(p.duration);await progress({language:l,completed:i+1,total:inputs.length});}
  await bumper('outro');

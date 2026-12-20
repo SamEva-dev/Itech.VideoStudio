@@ -2,9 +2,9 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-const config = new Set(['config/pedagora.json','config/branding/pedagora.json','config/branding/locaguest.json','config/branding/mobione.json','config/branding/vps-control-center.json','config/voices/pedagora.json','config/pilots/pedagora.template.json','config/recipe/pedagora-catalog.json','config/recipe/pedagora-classification.json']);
+const config = new Set(['config/pedagora.json','config/branding/pedagora.json','config/branding/locaguest.json','config/branding/mobione.json','config/branding/vps-control-center.json','config/voices/pedagora.json','config/voices/default.json','config/pilots/pedagora.template.json','config/recipe/pedagora-catalog.json','config/recipe/pedagora-classification.json']);
 const examples = new Set(['examples/core/client-auth.example.json','examples/core/client-project.example.json','examples/core/public-project.example.json','examples/core/demo-brand.json','examples/core/narration-facts.json','examples/core/synthetic-scenes.json','examples/core/independent-fixture.mjs','examples/core/assets/demo-logo.png']);
-const rootFiles = new Set(['.gitignore','README.md','CHANGELOG.md','docs/release/baseline.json','package.json','package-lock.json','requirements-tts.txt','requirements-tts.windows.lock.txt','requirements-tts.linux.lock.txt','.gitattributes']);
+const rootFiles = new Set(['LICENSE','engine-dependencies.json','scripts/agent/Start-Agent.cmd','scripts/agent/Unblock-Agent.cmd','src/agent/protected-context.png','.gitignore','README.md','CHANGELOG.md','docs/release/baseline.json','package.json','package-lock.json','requirements-tts.txt','requirements-tts.windows.lock.txt','requirements-tts.linux.lock.txt','.gitattributes']);
 export function allowedPath(p){
  if(typeof p!=='string'||p.includes('\\')||p.split('/').some(x=>!x||x==='.'||x==='..')||/[\x00-\x1f\x7f]/.test(p))return false;
  if(p==='output/.gitkeep')return true;
@@ -22,7 +22,7 @@ export function checkRepository(cwd=process.cwd()){
  for(const entry of entries){const m=/^(\d+) ([a-f0-9]+) (\d)\t([\s\S]+)$/.exec(entry);if(!m){findings.push({code:'INVALID_INDEX_ENTRY'});continue;}const [,mode,oid,stage,path]=m;
  if(stage!=='0'||!['100644','100755'].includes(mode)||!allowedPath(path)){findings.push({path,code:'PATH_OR_MODE_NOT_APPROVED'});continue;}
  const bytes=git(['cat-file','blob',oid]);if(bytes.length>1024*1024){findings.push({path,code:'FILE_TOO_LARGE'});continue;}
- if(path==='examples/core/assets/demo-logo.png'){if(createHash('sha256').update(bytes).digest('hex')!=='c2473f0c625f8eb7647d7f5972754d76fbadfdf841bd8c9591f524faf682e6a8')findings.push({path,code:'DEMO_ASSET_CHANGED'});continue;}
+ if(path==='examples/core/assets/demo-logo.png'||path==='src/agent/protected-context.png'){const expected=path==='src/agent/protected-context.png'?'c52b5a5ad7efc871e8b201d224631fb430ec9a563389aca3d00777807adcc5c2':'c2473f0c625f8eb7647d7f5972754d76fbadfdf841bd8c9591f524faf682e6a8';if(createHash('sha256').update(bytes).digest('hex')!==expected)findings.push({path,code:'DEMO_ASSET_CHANGED'});continue;}
  if(bytes.includes(0)){findings.push({path,code:'BINARY_NOT_APPROVED'});continue;}
  for(const code of secretKinds(bytes.toString('utf8')))findings.push({path,code});
  }

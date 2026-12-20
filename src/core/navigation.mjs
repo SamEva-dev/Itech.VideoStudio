@@ -22,6 +22,14 @@ export async function createNavigationSession(browser, { origins, navigationOrig
   const navigationPolicy = createOriginPolicy(navigationOrigins, {allowLoopbackHttp});
   const context = await browser.newContext({viewport,locale,serviceWorkers:'block',acceptDownloads:false});
   const tabs = new Map(), reverse = new Map();
+  // Only origin, category and bounded counts; no path, query, credentials, payload.
+  const denied=new Map();
+  function note(raw,kind){
+    let origin;try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return;origin=u.origin;}catch{return;}
+    const key=kind+' '+origin,entry=denied.get(key);
+    if(entry){entry.count=Math.min(999,entry.count+1);return;}
+    if(denied.size<20)denied.set(key,{kind,origin,count:1});
+  }
   let active = null, violation = false, closed = false, sequence = 0;
   const usable = () => { if (closed) fail('SESSION_CLOSED'); if (violation) fail('NAVIGATION_BLOCKED'); };
   function register(page) {
@@ -31,7 +39,7 @@ export async function createNavigationSession(browser, { origins, navigationOrig
     page.on('close',()=>{ tabs.delete(id); reverse.delete(page); if(active===id) active=null; });
     const inspect = () => {
       const raw = page.url();
-      if (raw !== 'about:blank' && !navigationPolicy.allows(raw)) { violation=true; void page.close().catch(()=>{}); }
+      if (raw !== 'about:blank' && !navigationPolicy.allows(raw)) { note(raw,'committed-navigation');violation=true; void page.close().catch(()=>{}); }
     };
     page.on('framenavigated',frame=>{if(frame===page.mainFrame()) inspect();});
     inspect();
@@ -40,14 +48,14 @@ export async function createNavigationSession(browser, { origins, navigationOrig
   function get(id) { usable(); const p=tabs.get(id); if(!p || p.isClosed()) fail('TAB_NOT_FOUND'); return p; }
   try {
     await context.route('**/*',async route=>{
-      if(!policy.allows(route.request().url())||(route.request().isNavigationRequest()&&!navigationPolicy.allows(route.request().url()))) { if(route.request().isNavigationRequest()) violation=true; await route.abort(); }
+      if(!policy.allows(route.request().url())||(route.request().isNavigationRequest()&&!navigationPolicy.allows(route.request().url()))) { note(route.request().url(),route.request().isNavigationRequest()?'navigation':'resource');if(route.request().isNavigationRequest()) violation=true; await route.abort(); }
       else await route.continue();
     });
     // Playwright routing may only intercept the initial request in a redirect
     // chain. Detect forbidden redirected requests even when no main frame commits.
     // This is detection, NOT prevention of network egress.
     context.on('request',request=>{
-      if(request.redirectedFrom()&&(!policy.allows(request.url())||(!navigationPolicy.allows(request.url())&&request.isNavigationRequest())))violation=true;
+      if(request.redirectedFrom()&&(!policy.allows(request.url())||(!navigationPolicy.allows(request.url())&&request.isNavigationRequest()))){note(request.url(),'redirect-detected');violation=true;}
     });
     await context.routeWebSocket('**/*',ws=>ws.close());
     context.on('page',register);
@@ -61,6 +69,8 @@ export async function createNavigationSession(browser, { origins, navigationOrig
   return Object.freeze({
     async open(url) { usable(); if(url!==undefined) navigationPolicy.assert(url); const p=await context.newPage(); const id=register(p); try { if(url!==undefined) await navigate(id,url); return await activate(id); } catch(e) { await p.close().catch(()=>{}); throw e; } },
     navigate, activate,
+    navigationBlocked(){return violation;},
+    blockedOrigins(){return [...denied.values()].map(x=>({...x}));},
     adoptActive(id) { get(id);active=id;return id; },
     async closeTab(id) { await get(id).close(); },
     list() { usable(); return [...tabs].map(([id,p])=>({id,active:id===active,origin:p.url()==='about:blank'?null:new URL(policy.assert(p.url())).origin})); },

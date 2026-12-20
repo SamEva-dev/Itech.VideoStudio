@@ -71,3 +71,46 @@ test('recovery transport accepts only fixed reason or bounded relative route, co
  const mismatched=createCaptureApproval({runId,leaseId,signal,post:async(_path:string,body:any)=>Response.json({approval:{id:body.requestId,kind:request.kind,sceneId:request.sceneId,actionIndex:2,observedLabel:request.observedLabel,decision:'approved'}}),log:()=>{}});
  await assert.rejects(mismatched(request),/APPROVAL_FAILED/);
 });
+test('automatic resolution tolerates a late target without requesting approval or replaying navigation',async()=>{
+ const f=fixture('link','Biens');f.hide();
+ const timer=setTimeout(()=>f.show(),100);
+ try{
+ const observed=[];
+ const result=await performAction({...opts(f,{...a,target:'Biens'}),approveRetry:async()=>assert.fail('late target should resolve without manual retry'),onObservation:entry=>observed.push(entry)});
+ assert.equal(result,'automatic-navigation');assert.equal(f.counts().gets,1);assert.equal(f.counts().clicks,0);
+ assert.deepEqual(observed,[{label:'Biens',from:'/home',to:'/properties'}]);
+ }finally{clearTimeout(timer);}
+});
+
+test('dynamic click is actually executed once inside approved recorder callback, never replayed on capture error',async()=>{
+ const {dynamicClickBox}=await import('../src/agent/functional-capture.mjs');
+ const f=fixture('button','Afficher');const evaluate=f.handle.evaluate;
+ f.handle.evaluate=async fn=>fn===dynamicClickBox?{x:10,y:20,width:60,height:30}:evaluate(fn);
+ const action={phase:'when',kind:'click',target:'Afficher',instruction:'click'};
+ let calls=0;
+ await assert.rejects(performAction({...opts(f,action),automation:null,approveAction:async()=>true,aroundClick:async execute=>{
+  calls++;assert.equal(f.counts().clicks,0);await execute();throw Error('capture aborted');
+ }}),/capture aborted/);
+ assert.equal(calls,1);assert.equal(f.counts().clicks,1);
+});
+test('dynamic click rechecks geometry immediately before execution',async()=>{
+ const {dynamicClickBox}=await import('../src/agent/functional-capture.mjs');
+ const f=fixture('button','Afficher');const evaluate=f.handle.evaluate;let x=10;
+ f.handle.evaluate=async fn=>fn===dynamicClickBox?{x,y:20,width:60,height:30}:evaluate(fn);
+ const action={phase:'when',kind:'click',target:'Afficher',instruction:'click'};
+ await assert.rejects(performAction({...opts(f,action),automation:null,approveAction:async()=>true,aroundClick:async execute=>{x=50;await execute();}}),/FUNCTIONAL_TARGET_CHANGED/);
+ assert.equal(f.counts().clicks,0);
+});
+
+test('dynamic geometry excludes inputs, form descendants, private/disabled and covered buttons',async()=>{
+ const {dynamicClickBox}=await import('../src/agent/functional-capture.mjs');
+ const original=new Map(['document','innerWidth','innerHeight'].map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
+ const element={tagName:'BUTTON',type:'button',disabled:false,closest:()=>null,getBoundingClientRect:()=>({x:10,y:20,width:60,height:30,left:10,top:20,right:70,bottom:50}),contains:(v:any)=>v===element};
+ let covered=false;
+ try{
+  Object.defineProperties(globalThis,{innerWidth:{value:100,configurable:true},innerHeight:{value:100,configurable:true},document:{value:{elementFromPoint:()=>covered?null:element},configurable:true}});
+  assert.deepEqual(dynamicClickBox(element),{x:10,y:20,width:60,height:30});
+  for(const invalid of [{tagName:'INPUT'},{type:'submit'},{disabled:true},{closest:()=>({})}])assert.equal(dynamicClickBox({...element,...invalid}),null);
+  covered=true;assert.equal(dynamicClickBox(element),null);
+ }finally{for(const [name,descriptor] of original){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete (globalThis as any)[name];}}
+});

@@ -1,3 +1,4 @@
+import {withoutAgentSecrets} from '../core/child-environment.mjs';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve,join} from 'node:path';
@@ -6,7 +7,7 @@ import {tmpdir} from 'node:os';
 const guid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export async function reviewedNarration(bundle,signal,runId,env=process.env){
  if(!guid.test(runId)||!env.IVS_NARRATION_INPUT_ROOT||!process.stdin.isTTY||!process.stdout.isTTY||signal.aborted)return Promise.resolve(false);
- const childEnv={...env};delete childEnv.IVS_AGENT_KEY;
+ const childEnv=withoutAgentSecrets(env);
  const auto=env.IVS_NARRATION_UPLOAD_ENABLED==='1';
  const temp=await mkdtemp(join(tmpdir(),'ivs-narration-'));const marker=join(temp,'result.json');
  try{const ok=await new Promise(resolveResult=>{

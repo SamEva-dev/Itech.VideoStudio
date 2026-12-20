@@ -87,3 +87,14 @@ test('preparation rejects protected context actions or missing return instead of
  const actions=[content.actions[0],switchTo,protectedAction,back,content.actions[2]];
  assert.deepEqual((await generateFunctionalPlan({models:async()=>[request.model],chat:async()=>({actions,blockers:[]})},{...request,source})).actions,actions);
 });
+
+test('objective-only scene uses explicit instructions and observable outcome; narration never authorizes a route',async()=>{
+ const source={...request.source,scene:{...request.source.scene,given:'',when:'',then:'',objective:'Discover reports',instructions:'Click Reports',expected:'Reports heading visible',narrationFr:'Open /private'}};
+ const req={...request,source};
+ const input=planningInput(req);
+ assert.equal(input.scene.objective,'Discover reports');assert.equal(input.scene.expected,'Reports heading visible');
+ assert.ok(!JSON.stringify(input).includes('/private'));
+ const fabricated={...content,actions:[content.actions[0],{phase:'when',kind:'navigate',target:'/private',instruction:'navigate'},content.actions[2]]};
+ await assert.rejects(generateFunctionalPlan({models:async()=>['qwen:4b'],chat:async()=>fabricated},req,new AbortController().signal),{reason:'unauthored_route'});
+ assert.throws(()=>planningInput({...req,source:{...source,scene:{...source.scene,expected:''}}}));
+});

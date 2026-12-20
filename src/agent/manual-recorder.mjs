@@ -1,3 +1,4 @@
+import {withoutAgentSecrets} from '../core/child-environment.mjs';
 import {createNavigationSession,createOriginPolicy} from '../core/navigation.mjs';
 import {createManualContexts,validatedContexts,classifyContext} from './manual-contexts.mjs';
 import {publishRecorderFrame} from './recorder-preview.mjs';
@@ -72,7 +73,7 @@ export async function pollManualRecorder(target,key,signal,{send=fetch,log=conso
  try{
   // Check the lease again immediately before opening the headed browser.
   const initial=await exchange();if(initial.state==='stopping'){terminal='stopped';stopping=true;return status;}if(initial.state!=='recording'||initial.command)throw Error('MANUAL_RECORDER_INVALID_STATE');
-  browser=launch?await launch() : await (await import('playwright')).chromium.launch({headless:false});
+  browser=launch?await launch() : await (await import('playwright')).chromium.launch({headless:false,env:withoutAgentSecrets()});
   if(signal.aborted){await browser.close();signal.throwIfAborted();}
   const origins=[job.origin,...configured.map(c=>c.origin)];
   session=await createNavigationSession(browser,{origins,navigationOrigins:origins,allowLoopbackHttp:true});

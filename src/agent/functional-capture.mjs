@@ -1,4 +1,9 @@
+import {withoutAgentSecrets} from '../core/child-environment.mjs';
+import {createCapturePointer} from '../video/pointer.mjs';
+import {observation,rememberUi} from './ui-knowledge.mjs';
+import {setTimeout as waitForTarget} from 'node:timers/promises';
 // P0-03: semantic actions resolve against fresh, visible DOM; the local model never supplies executable code.
+import {loadLocalAuthProfile,runLocalAuthentication,valuesForFlow,assertNoAuthEcho} from './functional-authentication.mjs';
 import {validateProductionContexts,createProductionContexts,protectedSegment} from './functional-contexts.mjs';
 import {recoveryReason,suggestAlternative,alternativeRoute} from './functional-resilience.mjs';
 import {collectVisualCandidates,inspectVisualCandidate,equalVisual,withVisualFrame} from './functional-visual.mjs';
@@ -15,6 +20,7 @@ import {createNavigationSession,createOriginPolicy} from '../core/navigation.mjs
 import {captureSegment,encodeSegment,segmentFailureCodes} from '../core/segment-capture.mjs';
 import {reviewCapturedFrames} from '../core/interactive-tour.mjs';
 import {verifyTour} from '../core/verify-tour.mjs';
+import {normalizeLabel,exactTarget,targetReference,revealNativeMenu} from './functional-targets.mjs';
 import {validateAutomation,inspectAutomationElement,automaticDecision,validAutoRoute} from './functional-automation.mjs';
 import {focusAction,observeRegion,validRegion} from '../core/functional-focus.mjs';
 import {validActionValue,inspectDemoInput,matchingDemoField,demoDecision,valueInstruction} from './functional-demo-input.mjs';
@@ -70,6 +76,9 @@ export function validateFunctionalBundle(b){
 // Executed in the page for a fixed element handle. Never collect actual form values or arbitrary page text.
 export function inspectCandidate(el,literalVisibility=false){
  if(!el.isConnected||!el.getClientRects().length||getComputedStyle(el).visibility!=='visible'||el.closest('[hidden],[inert],[aria-hidden="true"],[data-private],[data-sensitive]'))return null;
+ for(let p=el;p;p=p.parentElement){if(Number(getComputedStyle(p).opacity)===0)return null;}
+ // Do not leak nested private UI content through an enclosing link/heading.
+ if(el.querySelector('[data-private],[data-sensitive],input,textarea,select,[contenteditable]')&& !el.matches('input,textarea,select'))return null;
  const tag=el.tagName.toLowerCase(),type=(el.getAttribute('type')??'').toLowerCase();
  const field=['input','textarea','select'].includes(tag);
  const labelText=node=>{
@@ -77,9 +86,10 @@ export function inspectCandidate(el,literalVisibility=false){
   if(node.nodeType!==1||node.matches('input,textarea,select,button,[contenteditable],[hidden],[inert],[aria-hidden="true"],[data-private],[data-sensitive]')||getComputedStyle(node).display==='none'||getComputedStyle(node).visibility!=='visible')return '';
   return Array.from(node.childNodes).map(labelText).join(' ');
  };
- const associated=(field?el.getAttribute('aria-labelledby')??'':'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)).filter(Boolean);
+ const associated=(el.getAttribute('aria-labelledby')??'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)).filter(node=>node&&!node.closest('[data-private],[data-sensitive],[hidden],[inert],[aria-hidden="true"]'));
  const explicit=el.getAttribute('aria-label')||associated.map(labelText).join(' ').trim()||Array.from(el.labels??[]).map(labelText).join(' ');
- const label=((field?explicit:el.getAttribute('aria-label')||el.innerText)||el.getAttribute('placeholder')||el.getAttribute('title')||'').trim().replace(/\s+/g,' ');
+ const label=((field?explicit:literalVisibility?el.innerText:explicit||el.innerText)||el.getAttribute('placeholder')||el.getAttribute('title')||'').trim().replace(/\s+/g,' ');
+ if(literalVisibility&&(!field&&(el.innerText??'').trim().replace(/\s+/g,' ')!==label||field))return null;
  if(!label||label.length>160||/[\x00-\x1f\x7f]/.test(label)||/password|passcode|secret|token|mot de passe|otp|mfa|2fa|credential|recovery|carte bancaire|card number/i.test(label+' '+type+' '+(el.getAttribute('name')??'')+' '+(el.getAttribute('autocomplete')??'')))return null;
  let kind;
  if(tag==='a'){
@@ -102,7 +112,6 @@ export function inspectCandidate(el,literalVisibility=false){
  }else kind='text';
  return {kind,label};
 }
-const normalizeLabel=text=>text.trim().replace(/\s+/g,' ').toLowerCase();
 const authFlowLabel=label=>/\bsso\b|single.sign.on|connexion via|se connecter avec|sign.in with|log.in with|oauth|openid/i.test(label);
 // Explicit destinations are never passed to the semantic DOM resolver. An approved GET
 // may only target the exact canonical same-origin path (no query, fragment, credentials or encoding).
@@ -135,10 +144,19 @@ const candidateSelector=':is(a[href],button,[role="button"],input:not([type="hid
   for await(const {handle,meta} of inspectHandles(handles,signal,literalVisibility)){
    if(meta&&compatible.includes(meta.kind)&&
       !(action.kind==='navigate'&&authFlowLabel(meta.label))&&
-      !(action.kind==='verify'&&action.instruction==='visible'&&normalizeLabel(meta.label)!==normalizeLabel(action.target)))candidates.push({id:'c'+(candidates.length+1),...meta,handle});
+      !(action.kind==='verify'&&action.instruction==='visible'&&!exactTarget(action,meta)))candidates.push({id:'c'+(candidates.length+1),...meta,handle});
   }
-  if(candidates.length===0||candidates.length>120)fail('FUNCTIONAL_NO_TARGET');
-  if(options.chooseVisual){
+  if(candidates.length===0)fail('FUNCTIONAL_NO_TARGET');
+  // Typed link references are resolved locally and never sent to the model.
+  // This also distinguishes the navigation link from a heading with the same label.
+  const ref=targetReference(action.target);
+  const local=candidates.filter(c=>exactTarget(action,c));
+  if(ref.typed){
+   if(local.length!==1)fail(local.length?'FUNCTIONAL_TARGET_UNRESOLVED':'FUNCTIONAL_NO_TARGET');
+   return {chosen:local[0],release:()=>Promise.allSettled(handles.map(h=>h.dispose()))};
+  }
+  if(candidates.length>120&&!local.length)fail('FUNCTIONAL_NO_TARGET');
+  if(options.chooseVisual&&candidates.length<=120){
    const visual=await collectVisualCandidates(action,candidates,options.origin,options.automation,signal);
    if(visual.length){
     const checked=async()=>{for(const entry of visual)if(!equalVisual(entry.item,await inspectVisualCandidate(action,entry.chosen,options.origin,options.automation)))fail('FUNCTIONAL_TARGET_CHANGED');};
@@ -156,7 +174,7 @@ const candidateSelector=':is(a[href],button,[role="button"],input:not([type="hid
    if(candidates.length!==1)fail('FUNCTIONAL_TARGET_UNRESOLVED');
    return {chosen:candidates[0],release:()=>Promise.allSettled(handles.map(h=>h.dispose()))};
   }
-  const exact=candidates.filter(c=>normalizeLabel(c.label)===normalizeLabel(action.target));
+  const exact=local;
   if(exact.length>1)fail('FUNCTIONAL_TARGET_UNRESOLVED');
   if(exact.length===1)return {chosen:exact[0],release:()=>Promise.allSettled(handles.map(h=>h.dispose()))};
   const schema={type:'object',properties:{id:{type:['string','null']}},required:['id'],additionalProperties:false};
@@ -185,7 +203,7 @@ async function recheck(page,chosen,action){
  const matches=await page.locator(candidateSelector).elementHandles();
  try{
   if(matches.length>500)fail('FUNCTIONAL_DOM_LIMIT');
-  let count=0;for await(const {meta:m} of inspectHandles(matches,undefined,literalVisibility)){if(m&&(literalVisibility||m.kind===chosen.kind)&&normalizeLabel(m.label)===normalizeLabel(chosen.label))count++;}
+  let count=0;for await(const {meta:m} of inspectHandles(matches,undefined,literalVisibility)){if(m&&(literalVisibility&&!targetReference(action.target).typed||m.kind===chosen.kind)&&normalizeLabel(m.label)===normalizeLabel(chosen.label))count++;}
   if(count!==1)fail('FUNCTIONAL_TARGET_CHANGED');
  }finally{await Promise.allSettled(matches.map(h=>h.dispose()));}
 }
@@ -194,7 +212,16 @@ function assertApp(session,tab,origin){
  if(session.activeId()!==tab||session.list().length!==1||url.origin!==origin||url.search||url.hash)fail('FUNCTIONAL_APP_CONTEXT');
  return p;
 }
-export async function performAction({session,tab,origin,action,client,model,approve,signal,automation=null,onFocus,approveAction,approveManual,allowRecorderInput=false,approveRetry,approveAlternative,chooseVisual}){
+// Limit dynamic capture to actual, visible, non-form buttons; links, inputs,
+ // protected actions and ambiguous/offscreen targets keep the existing path.
+export function dynamicClickBox(el){
+ if(el.tagName!=='BUTTON'||el.type!=='button'||el.disabled||el.closest('form,[aria-disabled="true"],[data-private],[data-sensitive],[contenteditable="true"]'))return null;
+ const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+ if(r.width<=0||r.height<=0||r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight||!el.contains(document.elementFromPoint(x,y)))return null;
+ return {x:r.x,y:r.y,width:r.width,height:r.height};
+}
+export function sameDynamicBox(a,b){return !!a&&!!b&&['x','y','width','height'].every(k=>Number.isFinite(a[k])&&Number.isFinite(b[k])&&Math.abs(a[k]-b[k])<=3);}
+export async function performAction({session,tab,origin,action,client,model,approve,signal,automation=null,onFocus,approveAction,approveManual,allowRecorderInput=false,approveRetry,approveAlternative,chooseVisual,onObservation,aroundClick}){
  signal.throwIfAborted();if(!validActionValue(action))fail('FUNCTIONAL_PLAN');
  if(['authenticate','request_input','switch_context'].includes(action.kind)){
   if(session.activeId()!==tab||session.list().length!==1)fail('FUNCTIONAL_APP_CONTEXT');
@@ -230,19 +257,29 @@ export async function performAction({session,tab,origin,action,client,model,appr
   const resolve=()=>resolveCandidate(page,action,client,model,signal,{origin,automation,chooseVisual:chooseVisual?async(candidates,checked)=>{stable();const choice=await chooseVisual(candidates,async()=>{stable();await checked();stable();});stable();return choice;}:undefined,approveAlternative:approveAlternative?async route=>{
    stable();const decision=await approveAlternative(route);stable();return decision;
   }:undefined});
-  let resolved;
+  let resolved,disclosureTried=false,automaticWaits=0;
   page.on?.('framenavigated',changed);
   try{
    for(let retry=0;;retry++){
     stable();
     try{resolved=await resolve();break;}
     catch(error){
+     if(!disclosureTried&&error?.message==='FUNCTIONAL_NO_TARGET'&&targetReference(action.target).typed&&automation?.routes?.length&&(action.kind==='navigate'||action.kind==='click'&&automation.readOnlyLinkClicks||action.kind==='verify'&&action.instruction==='visible'&&automation.verifyVisible)&&typeof page.evaluate==='function'){
+      disclosureTried=true;stable();
+      const opened=await page.evaluate(revealNativeMenu,{label:targetReference(action.target).label,origin,routes:automation.routes});
+      stable();if(opened){retry--;continue;}
+     }
+     // Reobserve only a missing target, before any action, never an ambiguous or changed target.
+     if(automation&&error?.message==='FUNCTIONAL_NO_TARGET'&&automaticWaits<2&&
+        (action.kind==='navigate'||action.kind==='click'&&automation.readOnlyLinkClicks||action.kind==='verify'&&action.instruction==='visible'&&automation.verifyVisible)){
+       automaticWaits++;await waitForTarget(350*automaticWaits,undefined,{signal});stable();retry--;continue;
+     }
      const reason=recoveryReason(error);
      if(!approveRetry||!reason||retry>=2)throw error;
      stable();if(await approveRetry(reason)!==true)fail('FUNCTIONAL_DECLINED');stable();
     }
    }
-  }finally{page.off?.('framenavigated',changed);}
+  }catch(error){page.off?.('framenavigated',changed);throw error;}
   const {chosen,release,alternative,visual}=resolved;
   try{
    stable();
@@ -258,9 +295,9 @@ export async function performAction({session,tab,origin,action,client,model,appr
     assertApp(session,tab,origin);signal.throwIfAborted();
     return 'manual'; // explicit operator-approved substitution; not an automatic proof
    }
-   const collectFocus=async()=>{
+   const collectFocus=async(candidate=chosen)=>{
     if(!onFocus||!focusAction(action))return;
-    const region=await chosen.handle.evaluate(observeRegion).catch(()=>null);
+    const region=await candidate.handle.evaluate(observeRegion).catch(()=>null);
     if(validRegion(region))onFocus(region);
    };
    const url=page.url();
@@ -292,21 +329,44 @@ export async function performAction({session,tab,origin,action,client,model,appr
     }
    }
    if(automation){
-    const meta=await chosen.handle.evaluate(inspectAutomationElement).catch(()=>null);
+    let meta=await chosen.handle.evaluate(inspectAutomationElement).catch(()=>null);
+    if(!meta&&typeof chosen.handle.scrollIntoViewIfNeeded==='function'){
+     const offscreen=await chosen.handle.evaluate(inspectAutomationElement,true).catch(()=>null);
+     if(offscreen?.offscreen&&automaticDecision(automation,action,chosen,offscreen,origin)){
+      stable();await chosen.handle.scrollIntoViewIfNeeded({timeout:3000});stable();
+      meta=await chosen.handle.evaluate(inspectAutomationElement).catch(()=>null);
+      if(!meta||meta.href!==offscreen.href||meta.kind!==offscreen.kind||meta.text!==offscreen.text)fail('FUNCTIONAL_TARGET_CHANGED');
+     }
+    }
     const decision=automaticDecision(automation,action,chosen,meta,origin);
     if(decision){
      // Recheck identity, current URL, ambiguity and actual link destination immediately before use.
-     await recheck(page,chosen,action);signal.throwIfAborted();assertApp(session,tab,origin);
-     if(page.url()!==url)fail('FUNCTIONAL_TARGET_CHANGED');
-     const fresh=automaticDecision(automation,action,chosen,await chosen.handle.evaluate(inspectAutomationElement).catch(()=>null),origin);
-     if(!fresh||fresh.kind!==decision.kind||fresh.url!==decision.url)fail('FUNCTIONAL_TARGET_CHANGED');
-     if(decision.kind==='navigate'){
+     let current=chosen,rebound;
+     try{
+      try{await recheck(page,current,action);}
+      catch(error){
+       // Only a disappeared/detached element may be rebound, never an adapted
+       // destination, changed label, ambiguity or a manually approved action.
+       if(error?.message!=='FUNCTIONAL_TARGET_CHANGED'||await chosen.handle.evaluate(inspectCandidate,action.kind==='verify'&&action.instruction==='visible').catch(()=>null))throw error;
+       stable();
+       rebound=await resolveCandidate(page,action,{chat:async()=>null},model,signal);
+       current=rebound.chosen;
+       if(current.kind!==chosen.kind||current.label!==chosen.label||!exactTarget(action,current))fail('FUNCTIONAL_TARGET_CHANGED');
+       await recheck(page,current,action);
+      }
+      stable();
+      const fresh=automaticDecision(automation,action,current,await current.handle.evaluate(inspectAutomationElement).catch(()=>null),origin);
+      stable();if(!fresh||fresh.kind!==decision.kind||fresh.url!==decision.url)fail('FUNCTIONAL_TARGET_CHANGED');
+      await collectFocus(current);
+     }finally{await rebound?.release();}
+     stable();if(decision.kind==='navigate'){
       // Direct GET of the observed, authorized route avoids executing arbitrary click handlers.
       const response=await page.goto(decision.url,{waitUntil:'domcontentloaded',timeout:15000});
       if(!response?.ok()||page.url()!==decision.url)fail('FUNCTIONAL_AUTO_NAVIGATION_FAILED');
      }
      assertApp(session,tab,origin);signal.throwIfAborted();
-     await collectFocus();return decision.kind==='verify'?'automatic-verify':'automatic-navigation';
+     if(decision.kind==='navigate'&&onObservation){const entry=observation(targetReference(action.target).label,sourceUrl,decision.url,origin);if(entry)onObservation(entry);}
+     return decision.kind==='verify'?'automatic-verify':'automatic-navigation';
     }
    }
    if(approveManual&&['navigate','click'].includes(action.kind)&&authFlowLabel(chosen.label)){
@@ -317,7 +377,7 @@ export async function performAction({session,tab,origin,action,client,model,appr
    const decision=approveAction&&(['navigate','click'].includes(action.kind)&&!authFlowLabel(chosen.label)||action.kind==='verify'&&action.instruction==='visible')?await approveAction(chosen.label):approveManual?await approveManual(chosen.label):await approve(approvalMessage);
    if(decision!==true&&(decision?.approved!==true||decision.command!=='apply-demo-value'||!allowRecorderInput||!manual||!valued))fail('FUNCTIONAL_DECLINED');
    signal.throwIfAborted();assertApp(session,tab,origin);if(page.url()!==url)fail('FUNCTIONAL_TARGET_CHANGED');
-   await recheck(page,chosen,action);
+   await recheck(page,chosen,action);stable();
    if(decision!==true){
     // One approved command applies only the literal from the reviewed plan, never user-supplied text/selectors.
     const before=await demoMeta();
@@ -331,12 +391,19 @@ export async function performAction({session,tab,origin,action,client,model,appr
    }else if(manual){
     if(!await chosen.handle.evaluate(el=>typeof el.value==='string'&&el.value.trim().length>0))fail('FUNCTIONAL_INPUT_MISSING');
    }else if(['navigate','click'].includes(action.kind)){
-    await chosen.handle.click({timeout:8000});
+    const box=action.kind==='click'&&aroundClick&&!authFlowLabel(chosen.label)?await chosen.handle.evaluate(dynamicClickBox).catch(()=>null):null;
+    if(box){
+     await aroundClick(async()=>{
+      stable();await recheck(page,chosen,action);stable();
+      if(!sameDynamicBox(box,await chosen.handle.evaluate(dynamicClickBox).catch(()=>null)))fail('FUNCTIONAL_TARGET_CHANGED');
+      await chosen.handle.click({timeout:8000});
+     },box);
+    }else await chosen.handle.click({timeout:8000});
     await page.waitForLoadState('domcontentloaded',{timeout:15000});
    }
    await collectFocus();
    // Then is a visible DOM assertion plus an explicit human confirmation, not an AI success claim.
-  }finally{await release();}
+  }finally{page.off?.('framenavigated',changed);await release();}
  }
  assertApp(session,tab,origin);signal.throwIfAborted();return applied;
 }
@@ -356,6 +423,7 @@ export async function functionalCapture(bundle,signal,runId,client,env=process.e
  const remote=bundle?.remoteReview===true;
  if(signal.aborted||!remote&&(!process.stdin.isTTY||!process.stdout.isTTY||env.IVS_FUNCTIONAL_REMOTE_REVIEW_ONLY==='1')||remote&&env.IVS_FUNCTIONAL_REMOTE_REVIEW_ENABLED!=='1')fail('FUNCTIONAL_INTERACTIVE_REQUIRED');
  const config=validateFunctionalBundle(bundle),origin=bundle.scenario.appOrigin,headless=functionalBrowserHeadless(bundle);
+ const localAuth=await loadLocalAuthProfile(env,bundle);
  if(bundle.takeover===true&&env.IVS_FUNCTIONAL_TAKEOVER_ENABLED!=='1')fail('FUNCTIONAL_PLAN');
  if(bundle.automation?.takeoverRules&&env.IVS_FUNCTIONAL_TAKEOVER_ADVANCED_ENABLED!=='1')fail('FUNCTIONAL_PLAN');
  if(bundle.visualTargets===true&&env.IVS_FUNCTIONAL_VISUAL_TARGETS_ENABLED!=='1')fail('FUNCTIONAL_PLAN');
@@ -376,13 +444,18 @@ export async function functionalCapture(bundle,signal,runId,client,env=process.e
   if(config.automation?.formRoutes?.length&&!permitted('form_policy')&&!await request('form_policy','Autoriser uniquement les valeurs fictives validées sur ces pages de formulaire isolées : '+config.automation.formRoutes.join(', ')+' ? Les événements de saisie peuvent déclencher un enregistrement automatique de l’application. Aucun clic de soumission automatique.'))fail('FUNCTIONAL_DECLINED');
   if(!permitted('prerequisites',bundle.prerequisites)&&!await request('prerequisites','Prérequis de la vidéo vérifiés : '+(bundle.prerequisites||'aucun')) )fail('FUNCTIONAL_DECLINED');
   await boundary();
-  const {chromium}=await import('playwright');browser=await chromium.launch({headless});console.log(headless?'Navigateur Playwright intégré : exécution sans fenêtre locale.':'Navigateur Playwright local : intervention manuelle requise ou supervision locale.');
+  const {chromium}=await import('playwright');browser=await chromium.launch({headless,env:withoutAgentSecrets()});console.log(headless?'Navigateur Playwright intégré : exécution sans fenêtre locale.':'Navigateur Playwright local : intervention manuelle requise ou supervision locale.');
   session=await createNavigationSession(browser,{origins:config.origins,navigationOrigins:config.navigationOrigins,allowLoopbackHttp:true});
   if(!permitted('open')&&!await request('open','Ouvrir l’application de démonstration configurée ?'))fail('FUNCTIONAL_DECLINED');
   await boundary();
   const tab=await session.open(config.url);
   const contextController=config.contexts.length?createProductionContexts({session,tab,origin,contexts:config.contexts,signal}):null;
   let privateSeen=false,protectedTakeover=false;
+  const authSecrets=new Set();
+  const checkAuthEcho=async()=>{if(authSecrets.size)await assertNoAuthEcho(assertApp(session,tab,origin),authSecrets);};
+  const checkAuthPayload=value=>{if(authSecrets.size){const payload=JSON.stringify(value);if(payload&&[...authSecrets].some(v=>payload.includes(v)))fail('FUNCTIONAL_AUTH_SECRET_VISIBLE');}};
+  const guardedClient={chat:async(...args)=>{checkAuthPayload(args.slice(0,4));return client.chat(...args);}};
+  const safePreview=async options=>{await checkAuthEcho();await publishRecorderFrame(options);};
   const browserBoundary=async(next)=>{
    if(contextController){const before=contextController.boundaryState();await boundary();if(before!==contextController.boundaryState())fail("FUNCTIONAL_TARGET_CHANGED");return;}
    if(bundle.pauseGate!==true)return;
@@ -398,50 +471,71 @@ export async function functionalCapture(bundle,signal,runId,client,env=process.e
    finally{page.off('framenavigated',changed);}
   };
   const publish=remote&&typeof preview==='function'?preview:null;
-  if(publish&&!contextController)await publishRecorderFrame({session,tab,origin,publish,state:'opened',signal});
+  if(publish&&!contextController)await safePreview({session,tab,origin,publish,state:'opened',signal});
   const base=env.IVS_FUNCTIONAL_OUTPUT_ROOT||'output/functional-capture';await mkdir(base,{recursive:true});root=join(await realpath(base),randomUUID());await mkdir(root,{mode:0o700});
   const steps=[],s=bundle.scenario;
   const reportFor=steps=>({version:2,status:'functional-tour-captured',source:{workspaceId:s.workspaceId,projectId:s.projectId,scenarioId:s.id,revision:s.revision},publicationApproved:false,humanFinalReviewRequired:true,steps});
   for(const scene of bundle.scenes){
    await browserBoundary({sceneId:scene.id,actionIndex:0,action:scene.plan.actions[0]});
    if(!permitted('scene',scene.prerequisites)&&!await request('scene','Scène : '+scene.title+' — prérequis : '+(scene.prerequisites||'aucun'),{sceneId:scene.id}))fail('FUNCTIONAL_DECLINED');
-   const clips=[];let focus=null,focusPriority=0,verificationCount=0,automaticCount=0,automaticVerificationCount=0,automaticInputCount=0,automaticFieldCheckCount=0;
+   const learnedLinks=[];const clips=[];let focus=null,focusPriority=0,verificationCount=0,automaticCount=0,automaticVerificationCount=0,automaticInputCount=0,automaticFieldCheckCount=0;
    for(const [actionIndex,action] of scene.plan.actions.entries()){
     await browserBoundary({sceneId:scene.id,actionIndex,action});
     let observed=null,manualIntervention=false;const priority=action.phase==='when'?2:1;
     const privateAction=['authenticate','request_input','switch_context','fill','select'].includes(action.kind);
     if(privateAction)privateSeen=true;
     if(publish)await publish({state:privateAction||protectedTakeover?'private':'executing',sceneId:scene.id,actionIndex});
-    if(contextController&&['switch_context','authenticate','request_input'].includes(action.kind)){
+    const flow=localAuth?.profile.flows.find(f=>f.sceneId===scene.id&&f.actionIndex===actionIndex);
+    if(flow){
+     if(contextController)await contextController.assertReady();
+     // A local, revision-bound profile is explicit authority for this one flow.
+     await runLocalAuthentication({session,tab,flow,env,ledger:localAuth.ledger,signal});
+     for(const value of valuesForFlow(flow,env).values())authSecrets.add(value);
+     if(contextController)await contextController.assertReady();
+     await checkAuthEcho();
+     console.log('Authentification de démonstration vérifiée (état protégé, aucune image de saisie).');
+    }
+    if(flow||['switch_context','authenticate','request_input'].includes(action.kind)){
      const context={sceneId:scene.id,actionIndex};
-     await contextController.protectedAction(action,kind=>request(kind,'',context));
-     const segment=await protectedSegment({root,signal,approve:()=>permitted('capture')?true:request('capture','',context),review:async frames=>(await remoteApprove({kind:'review',...context,frames}))?.approved===true});
+     if(!flow){
+      if(contextController)await contextController.protectedAction(action,kind=>request(kind,'',context));
+      else await performAction({session,tab,origin,action,client:guardedClient,model:bundle.model,approve,signal,...(bundle.uiApprovals===true?{approveManual:()=>request('manual','',context)}:{})});
+     }
+     const segment=await protectedSegment({root,signal,approve:()=>permitted('capture')?true:request('capture','Capturer uniquement la carte de confidentialité ?',context),review:async frames=>remote?(await remoteApprove({kind:'review',...context,frames}))?.approved===true:reviewCapturedFrames(browser,frames,()=>approve('Valider la carte de confidentialité ?'))});
      clips.push(await encodeSegment({segment,approve:()=>true}).catch(e=>{console.warn('Encodage de la capture · '+functionalCaptureDiagnostic(e));throw e;}));signal.throwIfAborted();continue;
     }
     if(contextController)await contextController.assertReady();
-    const applied=await performAction({session,tab,origin,action,client,model:bundle.model,approve,signal,automation:config.automation,allowRecorderInput:remote&&env.IVS_FUNCTIONAL_DEMO_INPUT_ENABLED==='1',
-     ...(remote&&bundle.visualTargets===true?{chooseVisual:async(candidates,checked)=>{await checked();return withVisualFrame({session,tab,origin,signal,review:async frame=>{await checked();const verdict=await remoteApprove({kind:'visual-target',sceneId:scene.id,actionIndex,candidates,frame});return verdict?.approved===true?verdict.route:false;}});}}:{}),
+    await checkAuthEcho();
+    let approvalFailure,remoteFocus=false,dynamicSegment=null;
+    const recordSegment=async(duringCapture,box)=>{
+     const p=assertApp(session,tab,origin);let pointer;
+     try{return await captureSegment({session,stage:'demo-content',beforeFrame:async()=>{try{await checkAuthEcho();if(box&&!pointer)pointer=await createCapturePointer(p,box);}catch(e){if(/^FUNCTIONAL_[A-Z_]+$/.test(e?.message))approvalFailure=e.message;throw e;}},approve:async()=>{try{if(!permitted('capture')&&!await request('capture','Capturer cet état avec masquage ?',{sceneId:scene.id,actionIndex})){approvalFailure='FUNCTIONAL_DECLINED';return false;}return true;}catch(e){if(['FUNCTIONAL_APPROVAL_FAILED','FUNCTIONAL_APPROVAL_TIMEOUT'].includes(e?.message))approvalFailure=e.message;throw e;}},review:async frames=>{await pointer?.close();if(!remote)return reviewCapturedFrames(browser,frames,()=>approve('Toutes les images masquées sont-elles acceptables ?'));try{
+     const verdict=await remoteApprove({kind:'review',sceneId:scene.id,actionIndex,frames,...(!duringCapture&&observed?{focusRegion:observed}:{})});
+     if(verdict?.approved!==true){approvalFailure='FUNCTIONAL_DECLINED';return false;}remoteFocus=verdict.focusApproved===true;return true;
+    }catch(e){if(['FUNCTIONAL_APPROVAL_FAILED','FUNCTIONAL_APPROVAL_TIMEOUT'].includes(e?.message))approvalFailure=e.message;throw e;}},seconds:2,fps:duringCapture&&!remote?5:2,...(duringCapture?{duringCapture:async()=>{try{await duringCapture();}catch(e){if(/^FUNCTIONAL_[A-Z_]+$/.test(e?.message))approvalFailure=e.message;throw e;}await pointer?.pulse();}}:{}),signal,expectedUrl:p.url(),expectedTab:tab,settleLayout:true,sampleStableState:!duringCapture&&usesSampledState(headless,action,origin),outputRoot:root}).catch(e=>{console.warn('Capture masquée · action '+(actionIndex+1)+' · '+functionalCaptureDiagnostic(e));if(approvalFailure)fail(approvalFailure);if(e?.message==='SEGMENT_STABILITY_TIMEOUT')fail('FUNCTIONAL_LAYOUT_UNSTABLE');throw e;});
+     }finally{await pointer?.close();}
+    };
+    const applied=await performAction({session,tab,origin,action,client:guardedClient,model:bundle.model,approve,signal,automation:config.automation,onObservation:entry=>{if(env.IVS_UI_KNOWLEDGE_DIR&&env.IVS_UI_KNOWLEDGE_SCOPE&&!privateAction&&!protectedTakeover){checkAuthPayload(entry);learnedLinks.push(entry);}},allowRecorderInput:remote&&env.IVS_FUNCTIONAL_DEMO_INPUT_ENABLED==='1',
+     ...(env.IVS_FUNCTIONAL_DYNAMIC_CAPTURE_ENABLED==='1'&&!privateAction&&!protectedTakeover?{aroundClick:async(execute,box)=>{dynamicSegment=await recordSegment(execute,box);}}:{}),
+     ...(remote&&bundle.visualTargets===true?{chooseVisual:async(candidates,checked)=>{await checked();await checkAuthEcho();checkAuthPayload(candidates);return withVisualFrame({session,tab,origin,signal,review:async frame=>{await checked();const verdict=await remoteApprove({kind:'visual-target',sceneId:scene.id,actionIndex,candidates,frame});return verdict?.approved===true?verdict.route:false;}});}}:{}),
      ...(remote&&bundle.resilience===true?{
-      approveRetry:async reason=>{if(publish&&!privateAction&&!protectedTakeover)await publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});return request('target-retry','',{sceneId:scene.id,actionIndex,observedLabel:reason});},
-      approveAlternative:async route=>{if(publish&&!protectedTakeover)await publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});return request('target-alternative','',{sceneId:scene.id,actionIndex,observedLabel:route});}
+      approveRetry:async reason=>{if(publish&&!privateAction&&!protectedTakeover)await safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});return request('target-retry','',{sceneId:scene.id,actionIndex,observedLabel:reason});},
+      approveAlternative:async route=>{checkAuthPayload(route);if(publish&&!protectedTakeover)await safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});return request('target-alternative','',{sceneId:scene.id,actionIndex,observedLabel:route});}
      }:{}),
-     ...(bundle.uiApprovals===true?{approveAction:async observedLabel=>{if(publish&&!protectedTakeover)await publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});const confirm=()=>request('action','',{sceneId:scene.id,actionIndex,observedLabel});return publish&&bundle.takeover===true&&!privateSeen?sampleWhileWaiting({request:confirm,signal,sample:active=>publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal:active})}):confirm();}}:{}),
-     ...(remote?{approveManual:async observedLabel=>{if(headless){console.warn('Intervention locale imprévue : corriger le plan avant de relancer en mode local.');fail('FUNCTIONAL_APP_CONTEXT');}manualIntervention=true;if(publish){if(action.kind==='scroll'&&!protectedTakeover)await publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});else await publish({state:'private',sceneId:scene.id,actionIndex});}return request('manual','',{sceneId:scene.id,actionIndex,...(observedLabel?{observedLabel}:{})});}}:{}),
+     ...(bundle.uiApprovals===true?{approveAction:async observedLabel=>{checkAuthPayload(observedLabel);if(publish&&!protectedTakeover)await safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});const confirm=()=>request('action','',{sceneId:scene.id,actionIndex,observedLabel});return publish&&bundle.takeover===true&&!privateSeen?sampleWhileWaiting({request:confirm,signal,sample:active=>safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal:active})}):confirm();}}:{}),
+     ...(remote?{approveManual:async observedLabel=>{checkAuthPayload(observedLabel);if(headless){console.warn('Intervention locale imprévue : corriger le plan avant de relancer en mode local.');fail('FUNCTIONAL_APP_CONTEXT');}manualIntervention=true;if(publish){if(action.kind==='scroll'&&!protectedTakeover)await safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});else await publish({state:'private',sceneId:scene.id,actionIndex});}return request('manual','',{sceneId:scene.id,actionIndex,...(observedLabel?{observedLabel}:{})});}}:{}),
      ...(config.focus&&priority>focusPriority&&focusAction(action)?{onFocus:r=>{observed=r;}}:{})});
     if(applied==='automatic-navigation'||applied==='automatic-verify'){automaticCount++;if(applied==='automatic-verify')automaticVerificationCount++;console.log(applied==='automatic-verify'?'Libellé visible vérifié automatiquement.':'Navigation autorisée exécutée automatiquement.');}
     if(applied==='automatic-input'){automaticCount++;automaticInputCount++;console.log('Valeur fictive appliquée et vérifiée.');}
     if(applied==='automatic-field-check'){automaticCount++;automaticVerificationCount++;automaticFieldCheckCount++;console.log('Valeur du champ vérifiée.');}
     if(action.kind==='verify')verificationCount++;
     if(contextController)await contextController.assertReady();
-    const p=assertApp(session,tab,origin);
-    if(publish&&!privateAction&&!protectedTakeover&&(!manualIntervention||action.kind==='scroll'))await publishRecorderFrame({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});
-    let approvalFailure,remoteFocus=false;
-    const segment=await captureSegment({session,stage:'demo-content',approve:async()=>{try{if(!permitted('capture')&&!await request('capture','Capturer cet état avec masquage ?',{sceneId:scene.id,actionIndex})){approvalFailure='FUNCTIONAL_DECLINED';return false;}return true;}catch(e){if(['FUNCTIONAL_APPROVAL_FAILED','FUNCTIONAL_APPROVAL_TIMEOUT'].includes(e?.message))approvalFailure=e.message;throw e;}},review:async frames=>{if(!remote)return reviewCapturedFrames(browser,frames,()=>approve('Toutes les images masquées sont-elles acceptables ?'));try{
-     const verdict=await remoteApprove({kind:'review',sceneId:scene.id,actionIndex,frames,...(observed?{focusRegion:observed}:{})});
-     if(verdict?.approved!==true){approvalFailure='FUNCTIONAL_DECLINED';return false;}remoteFocus=verdict.focusApproved===true;return true;
-    }catch(e){if(['FUNCTIONAL_APPROVAL_FAILED','FUNCTIONAL_APPROVAL_TIMEOUT'].includes(e?.message))approvalFailure=e.message;throw e;}},seconds:2,fps:2,signal,expectedUrl:p.url(),expectedTab:tab,settleLayout:true,sampleStableState:usesSampledState(headless,action,origin),outputRoot:root}).catch(e=>{console.warn('Capture masquée · action '+(actionIndex+1)+' · '+functionalCaptureDiagnostic(e));if(approvalFailure)fail(approvalFailure);if(e?.message==='SEGMENT_STABILITY_TIMEOUT')fail('FUNCTIONAL_LAYOUT_UNSTABLE');throw e;});
-    console.log('Capture masquée · action '+(actionIndex+1)+' · '+segment.frames+' images approuvées'+(segment.acquisitionMode==='sampled-state'?' · acquisition '+segment.acquisitionDurationMs+' ms':''));
-    if(observed&&(remote?remoteFocus:await approve('La zone observée ('+observed.x+'%, '+observed.y+'%, '+observed.width+'% × '+observed.height+'%) reste-t-elle visible et stable sur les images masquées validées ? Autoriser un effet visuel sur ce segment uniquement ?'))){
+    assertApp(session,tab,origin);
+    await checkAuthEcho();
+    if(publish&&!privateAction&&!protectedTakeover&&(!manualIntervention||action.kind==='scroll'))await safePreview({session,tab,origin,publish,state:'observed',sceneId:scene.id,actionIndex,signal});
+    const segment=dynamicSegment??await recordSegment();
+    console.log('Capture masquée · action '+(actionIndex+1)+' · '+segment.frames+' images approuvées'+(segment.acquisitionMode?' · '+segment.acquisitionMode+' · acquisition '+segment.acquisitionDurationMs+' ms':''));
+    if(!dynamicSegment&&observed&&(remote?remoteFocus:await approve('La zone observée ('+observed.x+'%, '+observed.y+'%, '+observed.width+'% × '+observed.height+'%) reste-t-elle visible et stable sur les images masquées validées ? Autoriser un effet visuel sur ce segment uniquement ?'))){
      focus={actionIndex,region:observed};focusPriority=priority;
     }
     clips.push(await encodeSegment({segment,approve:()=>true}).catch(e=>{console.warn('Encodage de la capture · '+functionalCaptureDiagnostic(e));throw e;}));signal.throwIfAborted();
@@ -459,7 +553,7 @@ export async function functionalCapture(bundle,signal,runId,client,env=process.e
    if(onVerifiedScene){
     const checkpoint=join(root,'checkpoint-'+scene.id+'.json');
     await writeFile(checkpoint,JSON.stringify(reportFor([steps.at(-1)]),null,2),{flag:'wx'});
-    try{await onVerifiedScene(checkpoint,scene.id);signal.throwIfAborted();console.log('Scène vérifiée et transférée.');}
+    try{await onVerifiedScene(checkpoint,scene.id);signal.throwIfAborted();console.log('Scène vérifiée et transférée.');await rememberUi(env,{workspaceId:bundle.scenario.workspaceId,projectId:bundle.scenario.projectId,signature:bundle.applicationSignature,environment:bundle.application.environment},learnedLinks);}
     catch(e){if(signal.aborted)signal.throwIfAborted();throw Error('FUNCTIONAL_CAPTURE_UPLOAD_FAILED');}
     finally{await rm(checkpoint,{force:true});}
    }
@@ -468,6 +562,6 @@ export async function functionalCapture(bundle,signal,runId,client,env=process.e
   const reportPath=join(root,'report.json');
   await writeFile(reportPath,JSON.stringify(reportFor(steps),null,2),{flag:'wx'});
   await verifyTour(reportPath);signal.throwIfAborted();success=true;console.log('Capture fonctionnelle vérifiée : '+runId);return reportPath;
- }catch(e){const code=/^FUNCTIONAL_[A-Z_]+$/.test(e?.message)?e.message:'FUNCTIONAL_CAPTURE_FAILED';console.warn('Capture fonctionnelle arrêtée : '+code);throw Error(code);}
- finally{signal.removeEventListener('abort',stop);rl?.close();await session?.close().catch(()=>{});await browser?.close().catch(()=>{});if(root&&!success)await rm(root,{recursive:true,force:true});}
+ }catch(e){const code=e?.message==='NAVIGATION_BLOCKED'||session?.navigationBlocked?.()===true?'FUNCTIONAL_NAVIGATION_BLOCKED':/^FUNCTIONAL_[A-Z_]+$/.test(e?.message)?e.message:'FUNCTIONAL_CAPTURE_FAILED';console.warn('Capture fonctionnelle arrêtée : '+code);throw Error(code);}
+ finally{for(const entry of session?.blockedOrigins?.()??[])console.warn('Réseau · '+entry.kind+' · '+entry.origin+' · '+entry.count+' requête(s). Vérifier les origines configurées ; aucune autorisation automatique.');signal.removeEventListener('abort',stop);rl?.close();await session?.close().catch(()=>{});await browser?.close().catch(()=>{});if(root&&!success)await rm(root,{recursive:true,force:true});}
 }

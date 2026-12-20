@@ -125,3 +125,39 @@ test('translated script preserves the saved source verbatim and targets spoken d
  const result=await translateFunctionalScript(b,{models:async()=>['qwen:4b'],chat:async(_model:string,prompt:string,input:any)=>{assert.match(prompt,/preserve all source facts/);assert.equal(input.text,b.scenes[0].fr);assert.ok(input.spokenWordBudget.en);return {en:'Open the property list from the dashboard.'};}},signal);
  assert.equal(result[0].fr,b.scenes[0].fr);
 });
+
+test('authored narration blocks are ordered editorial hints, never capture proof',async()=>{
+ const b:any=bundle();b.scenes[0].authoredFr='Premier paragraphe.\n\nDeuxième paragraphe.';b.scenes[0].authoredEn='English draft.';b.scenes[0].editorialTransition='fade';
+ const texts=await produceFunctionalNarration({bundle:b,run,base,key:'test',signal,client:{models:async()=>['qwen:4b'],chat:async(_model:string,prompt:string,input:any)=>{
+  assert.match(prompt,/optional editorial drafts, not proof/);
+  assert.equal(input.authoredNarration.fr,b.scenes[0].authoredFr);
+  assert.equal(input.authoredNarration.en,'English draft.');
+  assert.equal(input.editorialTransition,'fade');
+  assert.equal(input.confirmedVerificationCount,2);
+  return {fr:'La liste apparaît.',en:'The list appears.'};
+ }},send:async()=>assert.fail()});
+ assert.equal(texts[0].fr,'La liste apparaît.');
+ b.scenes[0].authoredFr='x'.repeat(4001);
+ assert.throws(()=>validateFunctionalNarration(b,run,base));
+});
+
+test('style and continuity are bounded editorial context, not evidence',async()=>{
+ const b:any=bundle();b.editorialStyle='Training';b.scenes.push({...b.scenes[0],id:id(8),title:'Next section'});
+ const r={...run,captureSegments:[segment,{...segment,stepId:id(8)}]};
+ let i=0;
+ const texts=await produceFunctionalNarration({bundle:b,run:r,base,key:'test',signal,client:{models:async()=>['qwen:4b'],chat:async(_model:string,prompt:string,input:any)=>{
+  assert.match(prompt,/Pedagogical/);assert.match(prompt,/not evidence/);assert.equal(input.scenePosition.index,++i);
+  if(i===1)assert.equal(input.previousSceneNarration,undefined);else assert.equal(input.previousSceneNarration.fr,'Ouvrez la liste.\nConsultez son contenu.');
+  return {fr:'Ouvrez la liste.\nConsultez son contenu.',en:'Open the list.\nReview its contents.'};
+ }}});
+ assert.equal(texts.length,2);assert.equal(i,2);
+ b.editorialStyle='arbitrary instruction';assert.throws(()=>validateFunctionalNarration(b,r,base));
+});
+test('translation keeps blocks and never shortens a longer saved text by retry',async()=>{
+ const {translateFunctionalScript}=await import('../src/agent/functional-narration.mjs');
+ const b:any=bundle();b.version=2;b.mode='translate';b.sourceLanguage='fr';b.languages=['en'];b.scenes[0].fr='Bonjour.\nVoici la liste.';
+ let calls=0;
+ const result=await translateFunctionalScript(b,{models:async()=>['qwen:4b'],chat:async()=>{calls++;return {en:'Welcome to the recorded demonstration of this application.\nHere is the list that appears on the screen after opening the corresponding section.'};}},signal);
+ assert.equal(calls,1);assert.equal(result[0].fr,b.scenes[0].fr);assert.match(result[0].en,/\n/);
+ await assert.rejects(()=>translateFunctionalScript(b,{models:async()=>['qwen:4b'],chat:async()=>({en:'Welcome. Here is the list.'})},signal));
+});

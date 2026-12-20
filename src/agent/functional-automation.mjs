@@ -1,3 +1,4 @@
+import {exactTarget,targetReference} from './functional-targets.mjs';
 // Explicit, narrowly scoped automation. No model-generated URL, selector, data or assertion result.
 export const visibleInstruction='visible';
 export const validAutoRoute=path=>typeof path==='string'&&path.length>=1&&path.length<=120&&/^\/[A-Za-z0-9_./-]*$/.test(path)&&!/[\r\n]/.test(path)&&!path.includes('//')&&!path.split('/').some(s=>s==='.'||s==='..');
@@ -10,12 +11,16 @@ export function validateAutomation(policy){
  return Object.freeze({...(rules?{takeoverRules:Object.freeze(rules.map(r=>Object.freeze({...r})))}:{}),routes:Object.freeze([...policy.routes]),verifyVisible:policy.verifyVisible,...(policy.readOnlyLinkClicks?{readOnlyLinkClicks:true}:{}),...(policy.formRoutes?.length?{formRoutes:Object.freeze([...policy.formRoutes])}:{})});
 }
 // This function is evaluated on the *same* element handle, independently of model output.
-export function inspectAutomationElement(el){
+export function inspectAutomationElement(el,allowOffscreen=false){
  if(!el.isConnected||!el.getClientRects().length||getComputedStyle(el).visibility!=='visible'||el.closest('[hidden],[inert],[aria-hidden="true"],[data-private],[data-sensitive],form'))return null;
  const rect=el.getBoundingClientRect();
- if(rect.width<=0||rect.height<=0||rect.right<=0||rect.bottom<=0||rect.x>=innerWidth||rect.y>=innerHeight)return null;
- const x=(Math.max(rect.left,0)+Math.min(rect.right,innerWidth))/2,y=(Math.max(rect.top,0)+Math.min(rect.bottom,innerHeight))/2;
- const hit=document.elementFromPoint(x,y);if(!hit||!el.contains(hit))return null;
+ if(rect.width<=0||rect.height<=0)return null;
+ const offscreen=rect.right<=0||rect.bottom<=0||rect.x>=innerWidth||rect.y>=innerHeight;
+ if(offscreen&&allowOffscreen!==true)return null;
+ if(!offscreen){
+  const x=(Math.max(rect.left,0)+Math.min(rect.right,innerWidth))/2,y=(Math.max(rect.top,0)+Math.min(rect.bottom,innerHeight))/2;
+  const hit=document.elementFromPoint(x,y);if(!hit||!el.contains(hit))return null;
+ }
  for(let p=el;p;p=p.parentElement){if(Number(getComputedStyle(p).opacity)===0)return null;}
  const text=(el.innerText??'').trim().replace(/\s+/g,' ');
  if(!text||text.length>160)return null;
@@ -25,18 +30,17 @@ export function inspectAutomationElement(el){
   const raw=el.getAttribute('href');
   // Relative or absolute URL from a real link, parsed again outside the page.
   if(!raw||raw.includes('\\')||raw.includes('%')||raw.includes('?')||raw.includes('#')||raw.split('/').some(x=>x==='.'||x==='..'))return null;
-  return {kind:'link',text,href:el.href};
+  return {kind:'link',text,href:el.href,...(offscreen?{offscreen:true}:{})};
  }
  if(/^h[1-4]$/.test(tag)||['status','alert'].includes(role)||el.hasAttribute('data-ivs-demo')){
   if(el.matches('input,textarea,select,button,[role="button"],[contenteditable]')||el.querySelector('input,textarea,select,button,[contenteditable]'))return null;
-  return {kind:'text',text};
+  return {kind:'text',text,...(offscreen?{offscreen:true}:{})};
  }
  return null;
 }
-const normalize=text=>typeof text==='string'?text.trim().replace(/\s+/g,' ').toLowerCase():'';
 export function automaticDecision(policy,action,chosen,meta,origin){
- if(!policy||!meta||meta.kind!==chosen.kind||normalize(meta.text)!==normalize(action.target)||normalize(chosen.label)!==normalize(action.target))return null;
- if(action.kind==='verify'&&action.instruction===visibleInstruction&&policy.verifyVisible&&meta.kind==='text')return {kind:'verify'};
+ if(!policy||!meta||meta.kind!==chosen.kind||!exactTarget(action,{kind:meta.kind,label:meta.text})||!exactTarget(action,chosen))return null;
+ if(action.kind==='verify'&&action.instruction===visibleInstruction&&policy.verifyVisible&&(meta.kind==='text'||meta.kind==='link'&&targetReference(action.target).typed))return {kind:'verify'};
  const readOnlyClick=action.kind==='click'&&policy.readOnlyLinkClicks===true;
  if((action.kind!=='navigate'&&!readOnlyClick)||meta.kind!=='link')return null;
  const sensitive=/sso|oauth|openid|sign.in|log.in|log.out|connexion|déconnexion|delete|remove|destroy|supprim|effac|purchase|payment|payer|acheter|publish|publier|send|envoyer|submit|soumettre|reset|réinitialis|save|enregistrer|confirm|valider/i;

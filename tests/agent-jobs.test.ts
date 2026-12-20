@@ -11,3 +11,11 @@ test('claims and reports only diagnostic jobs',async()=>{let calls=0,executed=0;
 test('unknown task is rejected before execution',async()=>{await assert.rejects(pollJob(target,key,signal,async()=>assert.fail(),async()=>Response.json({job:{...job,kind:'shell'}})));});
 test('failed diagnostic sends sanitized outcome',async()=>{let calls=0;await pollJob(target,key,signal,async()=>{throw Error(key);},async(_url,init)=>{if(++calls===1)return Response.json({job});assert.deepEqual(JSON.parse(String(init?.body)),{leaseId:id,success:false,diagnostic:null});return new Response(null,{status:204});},message=>assert.ok(!message.includes(key)));});
 test('shutdown suppresses completion',async()=>{const c=new AbortController();let calls=0;await pollJob(target,key,c.signal,async()=>{c.abort();return report;},async()=>{calls++;return Response.json({job});});assert.equal(calls,1);});
+test('planning failure reports fixed cause only, never raw model data',async()=>{
+ for(const [reason,expected] of [['unauthored_route','plan_unauthored_route'],['unauthored_value','plan_unauthored_value'],['context_plan','plan_context_invalid'],['invalid_source','plan_source_invalid'],['arbitrary secret','plan_response_invalid']]){
+ let calls=0;await pollJob(target,key,signal,async()=>assert.fail(),async(_url,init)=>{
+ if(++calls===1)return Response.json({job:{...job,kind:'functional_planning',planning:{}}});
+ assert.deepEqual(JSON.parse(String(init?.body)),{leaseId:id,success:false,content:null,failure:expected});return new Response(null,{status:204});
+ },()=>{},undefined,undefined,async()=>{throw Object.assign(Error('private'),{code:'invalid_plan',reason});});assert.equal(calls,2);
+ }
+});

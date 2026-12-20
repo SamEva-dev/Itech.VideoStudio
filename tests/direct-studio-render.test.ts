@@ -44,3 +44,19 @@ test('direct render advertised and polled only with explicit opt-in and FFmpeg t
   assert.equal(advertised,enabled&&tools.length===2);assert.equal(paths.some(p=>p.endsWith('/claim-render')),enabled);
  }
 });
+test('modern direct FR-only two-scene private export with one voiced scene and one silent scene', {timeout:90000},()=>fixture(async(root,_bundle,plan,blobs)=>{
+ const empty='00000000-0000-0000-0000-000000000000';
+ const directRun={...run,scenarioId:empty,scenarioRevision:0,narrationStudioRevision:1,directStudioRender:true,renderLanguages:['fr']};
+ const first={...plan.scenes[0],en:'',subtitleEn:'',voiceEn:null};
+ const second={...first,stepId:uid(16),fr:'',subtitleFr:'',voiceFr:null,transition:'cut',zoom:100};
+ const bundle={...plan,version:6,languages:['fr'],scenarioId:empty,revision:0,studioRevision:1,directStudioRender:true,scenes:[first,second]};
+ assert.throws(()=>renderManifest({...bundle,languages:['en']},directRun));
+ assert.throws(()=>renderManifest(bundle,{...directRun,renderLanguages:null}));
+ assert.throws(()=>renderManifest({...bundle,version:5},directRun));
+ assert.throws(()=>renderManifest({...bundle,scenes:[{...first,voiceEn:plan.scenes[0].voiceEn}]},directRun));
+ const prepared=renderManifest(bundle,directRun);assert.equal(prepared.inputs.length,2);
+ const files=new Map<string,Buffer>();const send=async(url:URL,init:RequestInit)=>{assert.equal(url.searchParams.get('leaseId'),directRun.leaseId);if(url.pathname.includes('render-inputs')){const id=url.pathname.split('/').at(-1)!;assert.notEqual(id,uid(10));return new Response(blobs.get(id),{headers:{'Content-Type':id===uid(8)?'video/mp4':'audio/wav'}});}const body=init.body as Buffer;assert.equal(hash(body),url.searchParams.get('sha256'));files.set(url.searchParams.get('language')+'-'+url.searchParams.get('kind'),body);return Response.json({mediaId:uid(12)},{status:201});};
+ assert.equal(await renderProduction({bundle,base,run:directRun,key:'test',signal:new AbortController().signal,send,outputRoot:join(root,'modern')}),true);
+ assert.deepEqual([...files.keys()].sort(),['fr-subtitle','fr-video']);assert.match(files.get('fr-subtitle')!.toString(),/Bonjour !/);
+ const path=join(root,'fr-final.mp4');await writeFile(path,files.get('fr-video')!);const p=fp(path);assert.equal(p.streams.find((s:any)=>s.codec_type==='video').codec_name,'h264');assert.equal(p.streams.find((s:any)=>s.codec_type==='audio').codec_name,'aac');assert.ok(Number(p.format.duration)>=2);
+}));

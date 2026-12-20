@@ -1,5 +1,6 @@
+import {planningFailure} from './planning-diagnostics.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-export type Diagnostic = {ffmpeg:boolean;ffprobe:boolean;playwrightPackage:boolean;kokoroPackage:boolean;ollamaModelCount:number|null};
+export type Diagnostic = {ffmpeg:boolean;ffprobe:boolean;playwrightPackage:boolean;kokoroPackage:boolean;ollamaModelCount:number|null;browserLaunch?:boolean;ttsRuntime?:boolean;mediaEncode?:boolean;availableMemoryMiB?:number|null};
 export async function pollJob(target:URL,key:string,signal:AbortSignal,diagnostic:()=>Promise<Diagnostic>,send:typeof fetch=fetch,log:(message:string)=>void=console.log,connection?: (target:string,signal:AbortSignal,authorizedOrigin?:string)=>Promise<{outcome:string;httpStatus:number|null}>,voice?: (request:unknown,signal:AbortSignal)=>Promise<{bytes:Uint8Array;sha256:string}>,planning?: (request:unknown,signal:AbortSignal)=>Promise<unknown>):Promise<number>{
  const base=new URL(target);base.pathname=base.pathname.replace('/agent-heartbeat/','/agent-jobs/');
  const post=(path:string,body?:object)=>send(new URL(base.pathname+path,base),{method:'POST',headers:{'X-Agent-Key':key,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
@@ -11,7 +12,7 @@ export async function pollJob(target:URL,key:string,signal:AbortSignal,diagnosti
  if(signal.aborted)return 0;
  if(job.kind==='functional_planning'&&planning){
   let content:unknown=null;let failure:string|null=null;
-  try{content=await planning(job.planning,signal);}catch(e){const code=(e as {code?:unknown})?.code;failure=typeof code==='string'&&['model_unavailable','invalid_plan','planning_failed'].includes(code)?code:'planning_failed';}
+  try{content=await planning(job.planning,signal);}catch(e){const code=(e as {code?:unknown})?.code;const reason=(e as {reason?:unknown})?.reason;failure=code==='invalid_plan'?planningFailure(reason):typeof code==='string'&&['model_unavailable','planning_failed'].includes(code)?code:'planning_failed';}
   if(signal.aborted)return 0;
   if(content===null&&!failure)failure='invalid_plan';
   const result=await post(`/${job.id}/planning-complete`,{leaseId:job.leaseId,success:!failure,content:failure?null:content,failure});

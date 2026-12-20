@@ -31,3 +31,13 @@ test('functional app permits registered API resources but denies top-level navig
  await assert.rejects(session.open(M),/ORIGIN_DENIED/);
  await ctx.handler(route(M+'/api',true));assert.equal(aborted,1);assert.throws(()=>session.list(),/NAVIGATION_BLOCKED/);await session.close();
 });
+test('blocked dependency diagnostics are origin-only, bounded and do not authorize any traffic',async()=>{
+ const {session,ctx}=await setup();let aborted=0;
+ const req=(url:string,nav=false)=>({request:()=>({url:()=>url,isNavigationRequest:()=>nav}),abort:async()=>{aborted++},continue:async()=>assert.fail()});
+ await ctx.handler(req('https://outside.test/private?token=hidden'));
+ await ctx.handler(req('https://outside.test/other'));
+ await ctx.handler(req('https://user:pass@outside.test/private'));
+ assert.equal(aborted,3);assert.deepEqual(session.blockedOrigins(),[{kind:'resource',origin:'https://outside.test',count:2}]);
+ for(let i=0;i<30;i++)await ctx.handler(req('https://blocked'+i+'.test'));
+ assert.equal(session.blockedOrigins().length,20);await session.close();
+});

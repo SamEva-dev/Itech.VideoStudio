@@ -1,3 +1,6 @@
+import {takeAgentEnvironment} from '../core/child-environment.mjs';
+import {diagnosticSmoke} from './diagnostic-smoke.mjs';
+import {knownUiLabels} from './ui-knowledge.mjs';
 import {pollManualRecorder} from './manual-recorder.mjs';
 import {cpus,totalmem,platform,arch} from 'node:os';
 import {execFile} from 'node:child_process';
@@ -93,6 +96,7 @@ export async function runAgent(baseEnv:NodeJS.ProcessEnv,signal:AbortSignal, dep
    if(deps.enableJobs&&body.tools.includes('functional-capture:v1')&&!body.tools.includes('functional-reviewed-values:v1'))body={...body,tools:[...body.tools,'functional-reviewed-values:v1']};
    if(deps.enableJobs&&env.IVS_FUNCTIONAL_DEMO_INPUT_ENABLED==='1'&&body.tools.includes('functional-automation:v1')&&body.tools.includes('functional-reviewed-values:v1')&&!body.tools.includes('functional-demo-input:v1'))body={...body,tools:[...body.tools,'functional-demo-input:v1']};
    if(deps.enableJobs&&functionalVoice&&body.tools.includes('ffprobe')&&!body.tools.includes('functional-voice:v1'))body={...body,tools:[...body.tools,'functional-voice:v1']};
+   if(body.tools.includes('studio-render:v1')&&!body.tools.includes('studio-render:v2'))body={...body,tools:[...body.tools,'studio-render:v2']};
    if(body.tools.includes('studio-render:v1')&&!body.tools.includes('functional-render:v1'))body={...body,tools:[...body.tools,'functional-render:v1']};
    if(managed){
     if(!body.tools.includes('agent-configuration:v1'))body={...body,tools:[...body.tools,'agent-configuration:v1']};
@@ -112,7 +116,7 @@ export async function runAgent(baseEnv:NodeJS.ProcessEnv,signal:AbortSignal, dep
   if(next.stop)return 1;
   const duringProduction=(task:(s:AbortSignal)=>Promise<number>)=>withProductionHeartbeat(task,async(s)=>{if(!body)return 0;const r=await send(target,{method:'POST',headers:{'Content-Type':'application/json','X-Agent-Key':key},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.any([s,AbortSignal.timeout(15000)])});const status=r.status;await r.body?.cancel();return status;},signal);
   if(status===204&&deps.enableJobs&&!signal.aborted){
-   try{const jobStatus=await duringProduction(s=>pollJob(target,key,s,async()=>{const result=await collect(ollama);return {ffmpeg:result.tools.includes('ffmpeg'),ffprobe:result.tools.includes('ffprobe'),playwrightPackage:result.tools.includes('playwright:package'),kokoroPackage:result.tools.includes('kokoro-js:package'),ollamaModelCount:result.ollamaModels?.length??null};},send,log,connections?(url,s,origin)=>managed?checkRegisteredApplicationConnection(url,origin,s):checkApplicationConnection(url,s,{allowedOrigins}):undefined,voiceEnabled&&(!managed||body?.tools.includes('voice-preview:v1'))?makeVoicePreview:undefined,(request,s)=>generateFunctionalPlan(planner,request,s,log)));if([401,403].includes(jobStatus))return 1;}catch{if(!signal.aborted)log('Diagnostic indisponible');}
+   try{const jobStatus=await duringProduction(s=>pollJob(target,key,s,async()=>diagnosticSmoke(await collect(ollama),s),send,log,connections?(url,s,origin)=>managed?checkRegisteredApplicationConnection(url,origin,s):checkApplicationConnection(url,s,{allowedOrigins}):undefined,voiceEnabled&&(!managed||body?.tools.includes('voice-preview:v1'))?makeVoicePreview:undefined,async(request,s)=>generateFunctionalPlan(planner,request,s,log,await knownUiLabels(env,target.pathname.split('/').at(-2)??'',request))));if([401,403].includes(jobStatus))return 1;}catch{if(!signal.aborted)log('Diagnostic indisponible');}
   }
   if(status===204&&deps.enableJobs&&body?.tools.includes('manual-recorder:v1')&&!signal.aborted){
    try{const result=await duringProduction(s=>pollManualRecorder(target,key,s,{send,log,controlOptIn:baseEnv.IVS_MANUAL_RECORDER_CONTROL_ENABLED==='1',advancedOptIn:body?.tools.includes('manual-recorder-advanced:v1')===true,contextsOptIn:body?.tools.includes('manual-recorder-contexts:v1')===true}));if([401,403].includes(result))return 1;}catch{if(!signal.aborted)log('Enregistrement manuel indisponible');}
@@ -140,6 +144,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const controller=new AbortController();const stop=()=>controller.abort();process.once('SIGINT',stop);process.once('SIGTERM',stop);
  const log=createAgentLogger(process.env.LOCALAPPDATA);
  log(`Démarrage QA-V1-02B ; Node ${process.versions.node} ; stdin interactif=${!!process.stdin.isTTY} ; stdout interactif=${!!process.stdout.isTTY}`);
- try{process.exitCode=await runAgent(process.env,controller.signal,{enableJobs:true,log});}catch{log('Agent arrêté : configuration ou exécution invalide.');process.exitCode=1;}
+ try{process.exitCode=await runAgent(takeAgentEnvironment(),controller.signal,{enableJobs:true,log});}catch{log('Agent arrêté : configuration ou exécution invalide.');process.exitCode=1;}
  finally{log('Agent terminé.');process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }

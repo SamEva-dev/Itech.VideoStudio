@@ -1,4 +1,4 @@
-import {existsSync,lstatSync,readFileSync,realpathSync} from 'node:fs';
+import {existsSync,lstatSync,readFileSync,realpathSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
@@ -9,11 +9,22 @@ export function inspectSources(base,manifest,{strict=false}={}){
  const errors=[],changed=[],seen=new Set(),canonical=realpathSync(base);
  if(manifest?.version!==1||!Array.isArray(manifest.files)||!manifest.files.length)throw Error('Manifeste invalide');
  for(const {path:p,sha256} of manifest.files){
-  if(typeof p!=='string'||! /^(?:(?:src|scripts|tests)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|requirements-tts\.txt)$/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..')||seen.has(p)||! /^[a-f0-9]{64}$/.test(sha256))throw Error('Entrée de manifeste invalide');
+  if(typeof p!=='string'||! /^(?:(?:src|scripts|tests)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|requirements-tts\.txt|config\/voices\/default\.json)$/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..')||seen.has(p)||! /^[a-f0-9]{64}$/.test(sha256))throw Error('Entrée de manifeste invalide');
   seen.add(p);const target=join(canonical,p);
   try{const actual=realpathSync(target),rel=relative(canonical,actual);if(!lstatSync(target).isFile()||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+sep)||actual!==target){errors.push(p+': fichier non régulier ou redirigé');continue;}
    if(createHash('sha256').update(readFileSync(target)).digest('hex')!==sha256){changed.push(p);if(strict)errors.push(p+': SHA-256 différent');}
   }catch{errors.push(p+': absent ou inaccessible');}
+ }
+ if(strict){
+  // Detect omissions, not just missing files already declared in the manifest.
+  const walk=(dir)=>{
+   for(const entry of readdirSync(join(canonical,dir),{withFileTypes:true})){
+    const p=dir+'/'+entry.name;
+    if(entry.isDirectory())walk(p);
+    else if(/\.(?:mjs|ts|py|ps1|cmd)$/.test(p)&&!seen.has(p))errors.push(p+': absent du manifeste');
+   }
+  };
+  for(const dir of ['src','scripts','tests'])if(existsSync(join(canonical,dir)))walk(dir);
  }
  return {errors,changed};
 }

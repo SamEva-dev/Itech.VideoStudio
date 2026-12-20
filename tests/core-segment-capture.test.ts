@@ -83,3 +83,47 @@ test('sampled-state mode still rejects navigation and cannot be used for unbound
  const screenshot=f.p.screenshot;f.p.screenshot=async()=>{f.p.emit('framenavigated',f.main);return screenshot();};
  await assert.rejects(captureSegment(config),/CAPTURE_MAIN_FRAME_NAVIGATED/);assert.equal(reviews,0);assert.deepEqual(await readdir(root),[]);
 }));
+test('protected pre-frame check aborts before acquiring a subsequent frame, no review or persistence',()=>withRoot(async root=>{
+ const f=fixture();let checks=0,shots=0,reviews=0;
+ const screenshot=f.p.screenshot;
+ f.p.screenshot=async options=>{shots++;return screenshot(options);};
+ await assert.rejects(captureSegment({...base,...f,fps:2,outputRoot:root,beforeFrame:()=>{if(++checks===2)throw Error('private value');},review:()=>{reviews++;return true;}}),{message:'SEGMENT_CAPTURE_FAILED'});
+ assert.equal(shots,1);assert.equal(checks,2);assert.equal(reviews,0);assert.deepEqual(await readdir(root),[]);
+}));
+
+function dynamicFixture(root:string){
+ const f=fixture();f.session.list=()=>[{}];f.p.evaluate=async()=> 'stable';
+ return {f,config:{...base,...f,stage:'demo-content',seconds:2,fps:2,expectedUrl:f.p.url(),expectedTab:'tab-1',settleLayout:true,outputRoot:root}};
+}
+test('dynamic segment samples before and after exactly one approved action, then reviews before storage',()=>withRoot(async root=>{
+ const {f,config}=dynamicFixture(root);let actions=0;const states:number[]=[];const screenshot=f.p.screenshot;
+ f.p.screenshot=async options=>{states.push(actions);assert.ok(options.mask.includes('input[type=password]'));return screenshot(options);};
+ const r=await captureSegment({...config,duringCapture:async()=>{actions++;},review:async frames=>{assert.equal(frames.length,4);assert.deepEqual(await readdir(root),[]);return true;}});
+ assert.deepEqual(states,[0,1,1,1]);assert.equal(actions,1);assert.equal(r.acquisitionMode,'dynamic-action');assert.equal(r.durationSeconds,2);
+}));
+test('dynamic action does not execute after refused acquisition',()=>withRoot(async root=>{
+ const {config}=dynamicFixture(root);let actions=0;
+ await assert.rejects(captureSegment({...config,approve:()=>false,duringCapture:()=>{actions++;}}),/SEGMENT_NOT_APPROVED/);
+ assert.equal(actions,0);assert.deepEqual(await readdir(root),[]);
+}));
+test('navigation while clicking discards all frames and never replays action',()=>withRoot(async root=>{
+ const {f,config}=dynamicFixture(root);let actions=0,reviews=0;
+ await assert.rejects(captureSegment({...config,duringCapture:()=>{actions++;f.p.emit('framenavigated',f.main);},review:()=>{reviews++;return true;}}),/CAPTURE_MAIN_FRAME_NAVIGATED/);
+ assert.equal(actions,1);assert.equal(reviews,0);assert.deepEqual(await readdir(root),[]);
+}));
+test('dynamic action cannot be used with stable-state or public capture',async()=>{
+ const {config}=dynamicFixture('unused');const duringCapture=()=>{throw Error('must not run');};
+ await assert.rejects(captureSegment({...config,stage:'public',duringCapture}),/SEGMENT_CONFIG_INVALID/);
+ await assert.rejects(captureSegment({...config,sampleStableState:true,duringCapture}),/SEGMENT_CONFIG_INVALID/);
+});
+
+test('real FFmpeg encoding of reviewed before/after samples yields 1080p30 and the actual change of state',{timeout:30000},()=>withRoot(async root=>{
+ const {execFileSync}=await import('node:child_process');const {f,config}=dynamicFixture(root);let clicked=false;
+ const image=(color:string)=>execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color='+color+':s=320x180','-frames:v','1','-c:v','png','-threads','1','-f','image2pipe','pipe:1']);
+ const before=image('red'),after=image('blue');f.p.screenshot=async()=>Buffer.from(clicked?after:before);
+ const segment=await captureSegment({...config,duringCapture:()=>{clicked=true;}});
+ const result=await encodeSegment({segment,approve:()=>true});
+ assert.equal(result.frames,60);assert.equal(result.durationSeconds,2);assert.equal(result.publicationApproved,false);
+ const pixel=(time:string)=>execFileSync('ffmpeg',['-v','error','-ss',time,'-i',result.file,'-frames:v','1','-vf','crop=2:2:960:540,format=rgb24','-an','-f','rawvideo','-threads','1','pipe:1']);
+ const pre=pixel('0.1'),post=pixel('1.2');assert.ok(pre[0]>180&&pre[2]<70);assert.ok(post[2]>180&&post[0]<70);
+}));
