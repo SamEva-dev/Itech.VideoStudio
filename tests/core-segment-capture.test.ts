@@ -46,3 +46,40 @@ test('main frame reload during screenshot wipes image and reports cause',()=>wit
  const f=fixture();const b=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(32)]);f.p.screenshot=async()=>{f.p.emit('framenavigated',f.main);return b;};
  await assert.rejects(captureSegment({...base,...f,outputRoot:root}),{message:'CAPTURE_MAIN_FRAME_NAVIGATED'});assert.ok(b.every(x=>x===0));assert.deepEqual(await readdir(root),[]);
 }));
+
+test('functional layout stabilization waits before approval and rechecks after approval',()=>withRoot(async root=>{
+ const f=fixture();f.session.list=()=>[{}];let probes=0,after=false,postProbes=0,shots=0;
+ f.p.evaluate=async()=>{probes++;if(after){postProbes++;return postProbes<3?'changed-'+postProbes:'final';}return probes<4?'loading-'+probes:'stable';};
+ const screenshot=f.p.screenshot;f.p.screenshot=async()=>{shots++;assert.ok(postProbes>=5);return screenshot();};
+ const r=await captureSegment({...base,...f,expectedUrl:f.p.url(),expectedTab:'tab-1',settleLayout:true,outputRoot:root,approve:()=>{assert.ok(probes>=5);assert.equal(shots,0);after=true;return true;}});
+ assert.equal(r.frames,1);assert.equal(shots,1);
+}));
+test('layout stabilization keeps URL binding and cancels without recording',()=>withRoot(async root=>{
+ const f=fixture();f.session.list=()=>[{}];let shots=0;f.p.screenshot=async()=>{shots++;return Buffer.alloc(32);};f.p.evaluate=async()=>{f.p.url=()=> 'https://fixture.test/changed';return 'geometry';};
+ await assert.rejects(captureSegment({...base,...f,expectedUrl:'https://fixture.test/',expectedTab:'tab-1',settleLayout:true,outputRoot:root}),/CAPTURE_URL_CHANGED/);
+ assert.equal(shots,0);assert.deepEqual(await readdir(root),[]);
+}));
+test('layout stability requires a bound page',async()=>{
+ await assert.rejects(captureSegment({...base,...fixture(),settleLayout:true}),/SEGMENT_CONFIG_INVALID/);
+});
+
+test('slow masked stills are accepted only in the functional sampled-state mode, with real acquisition timestamps',()=>withRoot(async root=>{
+ const f=fixture();f.session.list=()=>[{}];f.p.evaluate=async()=> 'stable';
+ let shots=0;const screenshot=f.p.screenshot;
+ f.p.screenshot=async options=>{shots++;assert.ok(options.mask.includes('iframe'));assert.ok(options.mask.includes('input[type=password]'));await new Promise(r=>setTimeout(r,850));return screenshot();};
+ const config={...base,...f,stage:'demo-content',seconds:2,fps:2,expectedUrl:f.p.url(),expectedTab:'tab-1',settleLayout:true,outputRoot:root};
+ await assert.rejects(captureSegment(config),/SEGMENT_CAPTURE_TOO_SLOW/);
+ assert.deepEqual(await readdir(root),[]);
+ shots=0;let reviewed=false;
+ const r=await captureSegment({...config,sampleStableState:true,review:frames=>{assert.equal(shots,4);assert.equal(frames.length,4);reviewed=true;return true;}});
+ assert.ok(reviewed);assert.equal(r.frames,4);assert.equal(r.durationSeconds,2);assert.equal(r.acquisitionMode,'sampled-state');assert.ok(r.acquisitionDurationMs>=3200);
+ assert.ok(r.timestampsMs[3]>2200);
+}));
+test('sampled-state mode still rejects navigation and cannot be used for unbound or public recording',()=>withRoot(async root=>{
+ const f=fixture();f.session.list=()=>[{}];f.p.evaluate=async()=> 'stable';let reviews=0;
+ const config={...base,...f,stage:'demo-content',seconds:2,fps:2,expectedUrl:f.p.url(),expectedTab:'tab-1',settleLayout:true,sampleStableState:true,outputRoot:root,review:()=>{reviews++;return true;}};
+ await assert.rejects(captureSegment({...config,stage:'public'}),/SEGMENT_CONFIG_INVALID/);
+ await assert.rejects(captureSegment({...config,expectedTab:undefined,expectedUrl:undefined}),/SEGMENT_CONFIG_INVALID/);
+ const screenshot=f.p.screenshot;f.p.screenshot=async()=>{f.p.emit('framenavigated',f.main);return screenshot();};
+ await assert.rejects(captureSegment(config),/CAPTURE_MAIN_FRAME_NAVIGATED/);assert.equal(reviews,0);assert.deepEqual(await readdir(root),[]);
+}));

@@ -10,7 +10,8 @@ export function voiceRequest(request){const r=validateRequest({version:1,languag
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 export function synthesize(jobs,signal){return new Promise((ok,fail)=>{
  const python=join(root,'.venv-tts',...(process.platform==='win32'?['Scripts','python.exe']:['bin','python']));
- const child=spawn(python,[join(root,'src/audio/voices_worker.py')],{stdio:['pipe','ignore','ignore'],windowsHide:true,signal,env:{...process.env,PYTHONUTF8:'1'}});
+ const env={...process.env,PYTHONUTF8:'1'};delete env.IVS_AGENT_KEY;
+ const child=spawn(python,[join(root,'src/audio/voices_worker.py')],{stdio:['pipe','ignore','ignore'],windowsHide:true,signal,env});
  let failed=false;child.once('error',()=>{failed=true;});child.stdin.on('error',()=>{failed=true;});child.once('close',code=>code===0&&!failed?ok():fail(Error('VOICE_SYNTHESIS_FAILED')));child.stdin.end(JSON.stringify(jobs));
 });}
 export async function makeVoicePreview(request,signal,{generate=generatePreview,backend=synthesize}={}){

@@ -24,3 +24,10 @@ test('explicit forbidden navigation rejected before opening',async()=>{const {se
 test('unexpected committed navigation poisons session',async()=>{const {session}=await setup();const id=await session.open(A);await session.page(id).goto('https://outside.test');assert.throws(()=>session.list(),/NAVIGATION_BLOCKED/);await session.close();});
 test('route blocks outside navigation and websockets',async()=>{const {ctx,session}=await setup();let aborted=0,continued=0,wsClosed=0;const route=(url,nav)=>({request:()=>({url:()=>url,isNavigationRequest:()=>nav}),abort:async()=>{aborted++},continue:async()=>{continued++}});await ctx.handler(route(A,false));await ctx.handler(route('https://outside.test',false));assert.equal(session.list().length,0);await ctx.handler(route('https://outside.test',true));ctx.ws({close:()=>wsClosed++});assert.deepEqual([aborted,continued,wsClosed],[2,1,1]);assert.throws(()=>session.list(),/NAVIGATION_BLOCKED/);await session.close();});
 test('unauthorized redirected subresource poisons session even without frame commit',async()=>{const {ctx,session}=await setup();ctx.emit('request',{redirectedFrom:()=>({}),url:()=>A+'/allowed'});assert.equal(session.list().length,0);ctx.emit('request',{redirectedFrom:()=>({}),url:()=>'https://outside.test/resource'});assert.throws(()=>session.list(),/NAVIGATION_BLOCKED/);await session.close();});
+test('functional app permits registered API resources but denies top-level navigation to API',async()=>{
+ const ctx=new Context(),session=await createNavigationSession({newContext:async()=>ctx},{origins:[A,B,M],navigationOrigins:[A,B]});
+ let continued=0,aborted=0;const route=(url,nav)=>({request:()=>({url:()=>url,isNavigationRequest:()=>nav}),abort:async()=>{aborted++},continue:async()=>{continued++}});
+ await ctx.handler(route(M+'/api',false));assert.equal(continued,1);
+ await assert.rejects(session.open(M),/ORIGIN_DENIED/);
+ await ctx.handler(route(M+'/api',true));assert.equal(aborted,1);assert.throws(()=>session.list(),/NAVIGATION_BLOCKED/);await session.close();
+});

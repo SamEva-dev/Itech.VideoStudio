@@ -24,3 +24,12 @@ export async function checkApplicationConnection(target,signal,{resolve=lookup,p
   return Number.isInteger(code)&&code>=100&&code<=599?{outcome:'http',httpStatus:code}:failed;
  }catch{return failed;}finally{if(cancel)bounded.removeEventListener('abort',cancel);}
 }
+
+// Managed jobs carry a server-validated origin for the exact saved application URL.
+// No grant means no network access; the existing public-address policy is unchanged.
+export async function checkRegisteredApplicationConnection(target,origin,signal,options={}){
+ if(typeof origin!=='string'||origin.length>253)return {outcome:'blocked',httpStatus:null};
+ try{if(new URL(origin).origin!==origin||new URL(target).origin!==origin)return {outcome:'blocked',httpStatus:null};}
+ catch{return {outcome:'blocked',httpStatus:null};}
+ return checkApplicationConnection(target,signal,{...options,allowedOrigins:[origin]});
+}

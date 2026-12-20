@@ -45,7 +45,7 @@ async function main(){
  function chromiumReady(){try{const p=req('playwright').chromium.executablePath();return existsSync(p)&&lstatSync(p).isFile();}catch{return false;}}
  let browser=chromiumReady();if(!browser&&install&&npmOk){installStep('Chromium Playwright',()=>run(process.execPath,[join(root,'node_modules','playwright','cli.js'),'install','chromium'],900000));browser=chromiumReady();}
  report('Chromium Playwright',browser,'binaire présent; lancement non testé');
- if(!flags.has('--agent')||process.env.IVS_REVIEWED_NARRATION_ENABLED==='1'){
+ if(!flags.has('--agent')||process.env.IVS_REVIEWED_NARRATION_ENABLED==='1'||process.env.IVS_FUNCTIONAL_VOICE_ENABLED==='1'){
   let ready=pythonReady();if(!ready&&install){if(!existsSync(python)){const py=process.platform==='win32'?'py':'python3';const args=process.platform==='win32'?['-3.12','-m','venv','.venv-tts']:['-m','venv','.venv-tts'];installStep('venv Python',()=>run(py,args,120000));}if(existsSync(python)){installStep('Kokoro Python',()=>run(python,['-m','pip','install','-r','requirements-tts.txt'],1200000));ready=pythonReady();}}
   report('Kokoro Python',ready,'venv .venv-tts, imports et pip check; inférence non testée');
  }

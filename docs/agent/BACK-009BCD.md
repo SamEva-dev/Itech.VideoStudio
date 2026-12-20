@@ -12,11 +12,17 @@ From the engine root, under the intended Windows account (not another administra
 ```powershell
 npm ci
 npm test
-.\scripts\agent\Configure-Agent.ps1
-.\scripts\agent\Start-Agent.ps1
+Get-ExecutionPolicy -List
+# Only after inspecting the trusted scripts and confirming group policy permits:
+Unblock-File -LiteralPath .\scripts\agent\Configure-Agent.ps1
+Unblock-File -LiteralPath .\scripts\agent\Start-Agent.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\agent\Configure-Agent.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\agent\Start-Agent.ps1
 ```
 
-Verify heartbeat in UI, then Ctrl+C. To register and start the scheduled task:
+RemoteSigned applies to the child process only. If MachinePolicy or UserPolicy requires signed scripts, a trusted signature or administrator intervention is necessary. Do not use global Bypass. Unblock-File only removes the downloaded-file marker from the specified, reviewed script. If the agent is already configured, skip Configure-Agent.ps1.
+
+Verify heartbeat in UI, then Ctrl+C. To register and start the scheduled task, ensure your Windows execution policy also permits the launcher when it is started by Task Scheduler:
 
 ```powershell
 .\scripts\agent\Install-Agent.ps1

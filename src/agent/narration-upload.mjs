@@ -35,7 +35,7 @@ export async function uploadVerifiedNarration({dir,bundle,base,runId,leaseId,key
   for(let i=0;i<4;i++){
    signal.throwIfAborted();let response;try{response=await send(url,{method:'POST',headers:{'X-Agent-Key':key,'Content-Type':file.kind==='audio'?'audio/wav':'application/x-subrip','Content-Length':String(bytes.length)},body:bytes,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(55000)])});}catch{signal.throwIfAborted();}
    let wait=1000*(i+1);
-   if(response){if(response.status===200||response.status===201){const result=await response.json();if(!guid.test(result?.mediaId??''))fail();done=true;break;}if(response.status===429){const seconds=Number(response.headers.get('Retry-After'));wait=Number.isFinite(seconds)&&seconds>0?Math.min(60000,seconds*1000):60000;}await response.body?.cancel();if(![408,429,500,502,503,504].includes(response.status))throw Error('NARRATION_UPLOAD_REJECTED');}
+   if(response){if(response.status===200||response.status===201){let result;try{result=await response.json();}catch{signal.throwIfAborted();if(i<3)await sleep(wait,undefined,{signal});continue;}if(!guid.test(result?.mediaId??''))fail();done=true;break;}if(response.status===429){const seconds=Number(response.headers.get('Retry-After'));wait=Number.isFinite(seconds)&&seconds>0?Math.min(60000,seconds*1000):60000;}await response.body?.cancel();if(![408,429,500,502,503,504].includes(response.status))throw Error('NARRATION_UPLOAD_REJECTED');}
    if(i<3)await sleep(wait,undefined,{signal});
   }
   if(!done)throw Error('NARRATION_UPLOAD_UNAVAILABLE');

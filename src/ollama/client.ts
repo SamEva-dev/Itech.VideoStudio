@@ -15,7 +15,7 @@ export class OllamaClient {
     )
       throw Error("Ollama doit être local");
   }
-  async request(path: string, body?: object) {
+  async request(path: string, body?: object, signal?: AbortSignal) {
     if (!["/api/tags", "/api/chat"].includes(path))
       throw Error("Endpoint interdit");
     const r = await fetch(new URL(path, this.base), {
@@ -23,13 +23,13 @@ export class OllamaClient {
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
       redirect: "error",
-      signal: AbortSignal.timeout(this.timeout),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeout)]) : AbortSignal.timeout(this.timeout),
     });
     if (!r.ok) throw Error(`Ollama HTTP ${r.status}`);
     return await r.json();
   }
-  async models(): Promise<string[]> {
-    const d = await this.request("/api/tags");
+  async models(signal?: AbortSignal): Promise<string[]> {
+    const d = await this.request("/api/tags", undefined, signal);
     if (!Array.isArray(d.models)) throw Error("Réponse modèles invalide");
     return [
       ...new Set<string>(
@@ -39,7 +39,7 @@ export class OllamaClient {
       ),
     ];
   }
-  async chat(model: string, system: string, input: object, schema: object) {
+  async chat(model: string, system: string, input: object, schema: object, signal?: AbortSignal) {
     const d = await this.request("/api/chat", {
       model,
       stream: false,
@@ -50,7 +50,7 @@ export class OllamaClient {
         { role: "system", content: system },
         { role: "user", content: JSON.stringify(input) },
       ],
-    });
+    }, signal);
     if (
       d.done !== true ||
       d.done_reason === "length" ||
@@ -60,7 +60,7 @@ export class OllamaClient {
     try {
       return JSON.parse(d.message.content);
     } catch {
-      throw Error("Réponse JSON Ollama invalide");
+      throw Object.assign(Error("Réponse JSON Ollama invalide"), { code: "ollama_invalid_json" });
     }
   }
 }
